@@ -5,8 +5,10 @@
 // Wren: tabs (C API). Wren.h includes this header. Wren.h also explains
 // threads, handles and strings.
 //
-// This header covers tabs and what they show: navigation, groups, splits, a
-// tab's view, and DevTools.
+// This header covers tabs: their state, pictures of their favicons, media,
+// the session, moving tabs, groups, a tab's view and DevTools. A tab's
+// navigation is in WrenNavigation.h, a picture of its page in WrenCapture.h,
+// and splits in WrenSplitTabs.h.
 
 #ifndef WREN_PUBLIC_WREN_TABS_H_
 #define WREN_PUBLIC_WREN_TABS_H_
@@ -171,8 +173,6 @@ WREN_API void Wren_CloseTabs(const WrenTabID* tabs,
                              size_t count,
                              WrenResultCallback callback,
                              void* context);
-// Loads `url` in the tab.
-WREN_API WrenResult Wren_Navigate(WrenTabID tab, const char* url);
 
 // Where a tab's DevTools is.
 typedef enum WrenDevTools {
@@ -222,26 +222,6 @@ typedef enum WrenTabAlert {
   // The page plays sound, or did in the last 2 seconds, muted or not.
   WREN_TAB_ALERT_AUDIBLE = 1u << 10,
 } WrenTabAlert;
-
-// How a tab was opened from another (WrenTabState.opened_as).
-typedef enum WrenTabOpenedAs {
-  // No tab opened it: the app, an extension or a restore made it.
-  WREN_TAB_OPENED_AS_NONE = 0,
-  // A tab in front, as a link with target=_blank opens.
-  WREN_TAB_OPENED_AS_FOREGROUND_TAB = 1,
-  // A tab behind, as a Cmd-click, a middle click or Open Link in New Tab
-  // opens.
-  WREN_TAB_OPENED_AS_BACKGROUND_TAB = 2,
-  // A new window, as a Shift-click or Open Link in New Window opens.
-  WREN_TAB_OPENED_AS_WINDOW = 3,
-  // A popup, as window.open with a size or "popup" opens.
-  WREN_TAB_OPENED_AS_POPUP = 4,
-} WrenTabOpenedAs;
-
-// One on_navigation request. Unique for the life of the process, and never
-// reused. WREN_NO_NAVIGATION means none.
-typedef uint64_t WrenNavigationID;
-#define WREN_NO_NAVIGATION 0
 
 // Whether a tab's media plays (WrenTabMedia.playback).
 typedef enum WrenMediaPlayback {
@@ -363,8 +343,10 @@ typedef struct WrenTabState {
   // leaves the element, or is replaced by a discard, until the new page is in
   // an element.
   bool in_element;
-  // When the tab was last in use, in milliseconds since 1970, UTC. While the
-  // tab is shown, or is its Browser's active tab, it is the current time.
+  // When the tab was last in use, in milliseconds since 1970, UTC, by
+  // Chromium's clock. On Windows that clock can differ from the system clock
+  // by up to a millisecond. While the tab is shown, or is its Browser's active
+  // tab, it is the current time.
   // Otherwise it is when the tab was hidden or stopped being active,
   // whichever came later. So the active tab of a Browser whose window is
   // minimised, covered or on another Space, or that is in the background
@@ -414,11 +396,12 @@ typedef struct WrenTabState {
   // (Wren_SetTabWatchesNavigations). WREN_TAB_FIELD_WATCHES_NAVIGATIONS
   // reports a change.
   bool watches_navigations;
-  // The on_navigation request whose WREN_NAVIGATION_OPEN_IN_NEW_TAB opened
-  // this tab, or WREN_NO_NAVIGATION. Set, with opened_by, by the time
+  // The request whose answer opened this tab, or WREN_NO_NAVIGATION: an
+  // on_navigation request answered WREN_NAVIGATION_OPEN_IN_NEW_TAB, or any
+  // on_open_tab request (WrenNavigation.h). Set, with opened_by, by the time
   // on_changed or on_browser_opened first gives the tab, and kept as
   // opened_by is.
-  WrenNavigationID opened_for_navigation;
+  WrenNavigationID opened_for_request;
   // What the tab's media is doing. See "A tab's media".
   WrenTabMedia media;
 } WrenTabState;
@@ -432,78 +415,6 @@ WREN_API WrenResult Wren_GetTabState(WrenTabID tab, WrenTabState* state);
 WREN_API size_t Wren_CopyTabFaviconPNG(WrenTabID tab,
                                        uint8_t* buffer,
                                        size_t size);
-
-// How Wren_CaptureTab encodes its picture.
-typedef enum WrenImageFormat {
-  WREN_IMAGE_PNG = 0,
-  WREN_IMAGE_JPEG = 1,
-} WrenImageFormat;
-
-typedef struct WrenCaptureOptions {
-  // The largest the picture may be, in pixels. 0 sets no limit that way. The
-  // picture keeps the page's aspect ratio, fits inside both limits, and is
-  // never larger than the page's own pixels: its view's size at its screen's
-  // scale.
-  int max_width;
-  int max_height;
-
-  WrenImageFormat format;
-  // For JPEG, 1 to 100. 0 means 80. PNG ignores it.
-  int quality;
-  // Captures even where the DisableScreenshots policy is set, as Chrome's
-  // own hover-card pictures do. Set it only for a picture that stays in the
-  // app's own UI, such as a tab switcher, never for one the app shares or
-  // saves.
-  bool ignore_policy;
-} WrenCaptureOptions;
-
-// A picture of a tab's page.
-typedef struct WrenTabImage {
-  // The encoded picture, borrowed until the callback returns.
-  const uint8_t* data;
-  size_t size;
-  // In pixels.
-  int width;
-  int height;
-} WrenTabImage;
-
-// Receives the result of Wren_CaptureTab, from the event loop. `image` is
-// NULL unless `result` is WREN_OK.
-typedef void (*WrenTabImageCallback)(void* context,
-                                     WrenTabID tab,
-                                     const WrenTabImage* image,
-                                     WrenResult result);
-
-// Takes a picture of the tab's page, as it draws it after the call, and
-// gives it to `callback` from the event loop. The call returns at once, and
-// may be made anywhere, inside any callback. `callback` is required. It is
-// not called before on_ready, or once the app quits. NULL `options` means a
-// PNG at the page's own size.
-//
-// The tab may be shown or in the background, in any Browser, off the record
-// too. A background page draws for the picture but stays hidden: it is not
-// told it is shown, and no visibilitychange fires. A tab still loading gives
-// what is drawn so far. An unloaded tab (WrenTabState.unloaded), such as one a
-// restore left in the background, starts loading, as Chrome's tab previews
-// do, and may give WREN_ERROR_NO_IMAGE: ask again once it has loaded. To leave
-// a tab unloaded, read its state first and do not capture it. Chromium loads
-// some restored tabs itself (WrenTabState.unloaded). The picture is
-// the page alone: no docked DevTools, no app UI and none of Chromium's windows
-// over it.
-//
-// `callback` gets one of these errors without a picture:
-//
-// - WREN_ERROR_INVALID_ARGUMENT for a negative size, an unknown format or a
-//   quality past 100.
-// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID, or it closes first.
-// - WREN_ERROR_NOT_ALLOWED where the DisableScreenshots policy is set for the
-//   tab's Profile, unless `options->ignore_policy` is true.
-// - WREN_ERROR_NO_IMAGE for a tab that is discarded, crashed or of no size,
-//   or that draws nothing within 5 seconds. WrenTabState tells which.
-WREN_API void Wren_CaptureTab(WrenTabID tab,
-                              const WrenCaptureOptions* options,
-                              WrenTabImageCallback callback,
-                              void* context);
 
 // Moves the tab to `index` within its Browser. Chromium keeps pinned tabs
 // first and a group's tabs together, so the tab may end up at another index.
@@ -575,59 +486,7 @@ WREN_API WrenResult Wren_ControlTabMedia(WrenTabID tab, WrenMediaAction action);
 // - WREN_ERROR_NOT_ALLOWED unless the media offers WREN_MEDIA_ACTION_SEEK_TO.
 WREN_API WrenResult Wren_SeekTabMedia(WrenTabID tab, int64_t position_ms);
 
-// --- Navigations
-// --------------------------------------------------------------
-
-// A navigation of a watched tab, as on_navigation gets it (Wren.h). Strings
-// are UTF-8, valid only during the call.
-struct WrenNavigationRequest {
-  // Unique for the life of the process. A tab opened for the request reads it
-  // in WrenTabState.opened_for_navigation.
-  WrenNavigationID id;
-  WrenTabID tab;
-  // Where the tab would go: at a redirect, the redirect's target.
-  const char* url;
-  // The origin of the page that started the navigation, "null" for an opaque
-  // one, such as a sandboxed frame's, or NULL when no page started it.
-  const char* initiator_origin;
-  // A server redirected the navigation. It was asked about when it started.
-  bool redirect;
-  // A click, a key or another user action started it.
-  bool user_gesture;
-  // A page or an extension started it: a link, a form, a page's script, or
-  // an extension's chrome.tabs.update, with initiator_origin naming it. False
-  // for the browser's own commands, such as Chrome's Home.
-  bool by_page;
-  // The request is a POST, such as a form's. A new tab the answer opens sends
-  // the same body and Content-Type, once.
-  bool post;
-};
-
-// Makes the tab ask the app about its navigations, through on_navigation, or
-// stop asking. Off by default.
-//
-// Asked: each navigation of the tab's page to another document, when it
-// starts and at each redirect, whether a page or Chromium started it.
-//
-// Not asked:
-//
-// - navigations the app starts with a Wren call, such as Wren_Navigate,
-//   Wren_OpenSuggestion and Wren_OpenBookmarkItem
-// - a reload, going back or forward, or a discarded or restored page loading
-//   again
-// - a frame inside the page, a fragment or history.pushState, and about:blank
-//
-// A watched tab does not prerender pages: a page the tab would show at once
-// from a prerender is asked about as any other. Watching stops the tab's
-// prerenders.
-//
-// The setting stays with the tab when it moves to another Browser, and when
-// its page is replaced, as a discard does. The session does not keep it.
-// WREN_TAB_FIELD_WATCHES_NAVIGATIONS reports a change.
-//
-// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID.
-// - WREN_ERROR_NOT_ALLOWED inside on_popover or on_navigation.
-WREN_API WrenResult Wren_SetTabWatchesNavigations(WrenTabID tab, bool watches);
+// --- The session ------------------------------------------------------------
 
 // Keeps the tab out of the session, or puts it back. Use it for a tab the app
 // makes again from its own records each launch, which the session would
@@ -655,6 +514,8 @@ WREN_API WrenResult Wren_SetTabWatchesNavigations(WrenTabID tab, bool watches);
 // a call per tab for hundreds of tabs costs more than for a few. An
 // off-the-record tab may be kept out too; it has no session anyway.
 WREN_API WrenResult Wren_SetTabSessionExcluded(WrenTabID tab, bool excluded);
+
+// --- Moving tabs ------------------------------------------------------------
 
 // Moves tabs to `target`, another Browser. The tabs keep their pages, their
 // history, their IDs and their views. What a tab carries comes with it: a
@@ -757,14 +618,8 @@ WREN_API void Wren_MovePopupTabToNewBrowser(WrenTabID tab,
                                             WrenMovedTabCallback callback,
                                             void* context);
 
-// --- Navigation -------------------------------------------------------------
+// --- A tab's renderer -------------------------------------------------------
 
-// Each returns WREN_ERROR_NAVIGATION_UNAVAILABLE if there is no page to go to.
-WREN_API WrenResult Wren_GoBack(WrenTabID tab);
-WREN_API WrenResult Wren_GoForward(WrenTabID tab);
-// Reloads the page. Chromium may ask the user before sending a form again.
-WREN_API WrenResult Wren_Reload(WrenTabID tab);
-WREN_API WrenResult Wren_Stop(WrenTabID tab);
 // Ends the renderer process of the tab's page, as Chrome's task manager's End
 // Process does. The page's state reads WREN_TAB_CRASH_KILLED, and
 // Wren_Reload loads it again. Every other page and frame in that process,
@@ -834,10 +689,10 @@ WREN_API WrenResult Wren_SetTabGroupVisuals(WrenTabGroupID group,
 
 // --- Tab views --------------------------------------------------------------
 //
-// A tab's view is an NSView. The app places it in its own window, like any
-// other view. It holds the tab's page. While DevTools is docked to the tab, it
-// holds DevTools too, which Wren lays out on the side that DevTools' own dock
-// menu chose: right, left or below the page.
+// A tab's view is an NSView on macOS and an HWND on Windows. The app places it
+// in its own window, like any other view. It holds the tab's page. While
+// DevTools is docked to the tab, it holds DevTools too, which Wren lays out on
+// the side that DevTools' own dock menu chose: right, left or below the page.
 //
 // - Chromium draws the page only while the view is in a window, no ancestor
 //   of the view is hidden, and the window is not covered. Otherwise the page
@@ -846,7 +701,9 @@ WREN_API WrenResult Wren_SetTabGroupVisuals(WrenTabGroupID group,
 // - The page is the view's size. A view taken out of its window keeps its
 //   size. While the app has given the view no size, a page that left a
 //   <wren-view> element keeps the element's size. Set the view's
-//   frame or its autoresizing mask.
+//   frame or its autoresizing mask, or on Windows its size with SetWindowPos.
+//   A background tab whose view has never had a size, and whose page has
+//   never been in an element, draws at the size Chromium gave its page.
 // - Give the view, and the side panel view, a whole number of points each
 //   way. Chromium sizes a page in whole points and drops any fraction. In a
 //   view 600.5 points tall the page is 600 points tall, and whatever is behind
@@ -857,7 +714,7 @@ WREN_API WrenResult Wren_SetTabGroupVisuals(WrenTabGroupID group,
 //   moves to another Browser. A popup's tab that moves to a normal Browser
 //   becomes a new tab, with a new view (Wren_MovePopupTabToBrowser).
 
-// Returns the tab's NSView, or NULL. Borrowed, and valid until the tab closes.
+// Returns the tab's view, or NULL. Borrowed, and valid until the tab closes.
 WREN_API void* Wren_GetTabView(WrenTabID tab);
 
 // Gives the tab's page keyboard focus within its view's window. It restores
@@ -869,87 +726,6 @@ WREN_API void* Wren_GetTabView(WrenTabID tab);
 // shows (WrenWebView.h) takes focus there, in that web view's window. A tab
 // that ignores input (Wren_SetTabIgnoresInput) gets WREN_ERROR_NOT_ALLOWED.
 WREN_API WrenResult Wren_FocusTab(WrenTabID tab);
-
-// --- Split tabs -------------------------------------------------------------
-//
-// A split shows two tabs of one Browser side by side, as one. It is Chromium's
-// split view.
-//
-// - Each side is an ordinary tab, with its own ID, page, history and
-//   DevTools. One of the two is the active tab.
-// - While either side is active, show both tabs' views, divided by the
-//   ratio. The app draws its own divider, and calls Wren_SetSplitRatio as the
-//   user drags it.
-// - Focusing a side's page makes that side the active tab.
-// - Chromium keeps a split's tabs together. Closing one side ends the split.
-//   So does moving, grouping or pinning one side alone. Wren_AddTabsToGroup
-//   and Wren_UngroupTabs given both sides keep the split, with its ID, layout
-//   and ratio.
-
-typedef enum WrenSplitLayout {
-  // The first tab on the left, the second on the right.
-  WREN_SPLIT_SIDE_BY_SIDE = 0,
-  // The first tab above the second.
-  WREN_SPLIT_STACKED = 1,
-} WrenSplitLayout;
-
-typedef struct WrenSplitState {
-  // The first tab, on the left or at the top, then the second.
-  WrenTabID tabs[2];
-
-  WrenSplitLayout layout;
-  // The first tab's share of the width, or of the height, between 0 and 1.
-  double ratio;
-} WrenSplitState;
-
-// Puts two tabs of one Browser in a new split, `first` first, and moves them
-// next to each other. `first`'s group and pinning then apply to both. If
-// `split` is not NULL, it receives the split's ID.
-//
-// Returns WREN_ERROR_NOT_ALLOWED if the Browser is not a normal one, or if
-// either tab is already in a split.
-WREN_API WrenResult Wren_SplitTabs(WrenTabID first,
-                                   WrenTabID second,
-                                   WrenSplitLayout layout,
-                                   WrenSplitID* split);
-// Runs Chromium's New Split Tab command. It adds a new tab next to the active
-// one, in a split with it, and shows Chromium's tab picker on the new side.
-//
-// Returns WREN_ERROR_NOT_ALLOWED if the Browser is not a normal one, or if the
-// active tab is already in a split.
-WREN_API WrenResult Wren_NewSplitTab(WrenBrowser* browser);
-// Ends the split. Both tabs stay open, where they are.
-WREN_API WrenResult Wren_Unsplit(WrenSplitID split);
-WREN_API WrenResult Wren_GetSplitState(WrenSplitID split,
-                                       WrenSplitState* state);
-// Sets the first tab's share. `ratio` must be strictly between 0 and 1. Pass
-// `dragging` as true while the user is still dragging the divider. Chromium
-// saves the ratio once a call passes false.
-WREN_API WrenResult Wren_SetSplitRatio(WrenSplitID split,
-                                       double ratio,
-                                       bool dragging);
-WREN_API WrenResult Wren_SetSplitLayout(WrenSplitID split,
-                                        WrenSplitLayout layout);
-// Swaps the two tabs' places.
-WREN_API WrenResult Wren_SwapSplitTabs(WrenSplitID split);
-
-// Moves both tabs of the split together within its Browser, as dragging a
-// split in Chrome's tab strip does. The split keeps its ID, layout, ratio and
-// pinning.
-//
-// `index` is where the split's first tab goes, counted among the tabs that do
-// not move. Wren makes it valid: among the pinned tabs for a pinned split and
-// after them for another, and never between another split's two tabs but at
-// its nearer end. The split's group follows Chromium's rule for a tab: it
-// joins a group it lands inside, keeps its own while a tab beside it is in
-// that group, and otherwise leaves it. A split that is its group's only tabs
-// keeps the group and moves it. Wren_GetTabIndex gives where its tabs end up.
-//
-// To choose the split's group at a group's edge, follow the move with
-// Wren_AddTabsToGroup or Wren_UngroupTabs, given both of its tabs. A split
-// just outside a group stays where it is when it joins that group, and a split
-// at either end of its group stays where it is when it leaves.
-WREN_API WrenResult Wren_MoveTabSplit(WrenSplitID split, int index);
 
 // --- DevTools ---------------------------------------------------------------
 //

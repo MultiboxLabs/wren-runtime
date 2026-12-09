@@ -17,7 +17,8 @@ window.contentView!.addSubview(view)
 ```rust
 let web_view = WebView::new(&profile, "app://ui/index.html", &WebViewOptions::default())
     .expect("a web view");
-// web_view.view() is the NSView to add to the window, with objc2.
+// web_view.view() is the view to add to the window: an NSView, with objc2,
+// or on Windows an HWND.
 ```
 
 The web view lives until you let go of it. In Swift that's when the `WebView` is released, and in Rust when it's dropped. Its view then leaves its window, and the page ends. While it lives, Chromium keeps its Profile loaded.
@@ -161,16 +162,17 @@ let webView = WebView(profile: profile, url: "app://ui/window.html", dragsWindow
 The page needs no script for it. Over a drag area, the web view behaves like a title bar:
 
 - A press with the left button moves the window, and the page doesn't see it.
-- A double click does what the person chose for title bars in System Settings, such as zoom or minimise.
+- A double click does what the person chose for title bars in System Settings, such as zoom or minimise. On Windows it maximises or restores the window, as a double click on a caption does.
 - Right clicks, scrolling and pointer movement reach the page as anywhere else, so a drag area keeps its `contextmenu` event, its hover styles and a tab strip's scrolling.
 
-To let clicks in drag areas reach the page too, add `dragAreaClicks: true`. A press then moves the window only once the pointer moves more than 3 points. A press released before that is a click, which the page gets all at once on release. A double click reaches the page as two clicks, then does the title bar's action.
+To let clicks in drag areas reach the page too, add `dragAreaClicks: true`. A press then moves the window only once the pointer moves more than 3 points, or on Windows past the system's drag distance. A press released before that is a click, which the page gets all at once on release. A double click reaches the page as two clicks, then does the title bar's action.
 
 A few things to set up:
 
 - **The window is yours.** Wren Runtime doesn't change its style. Give it a full-size content view and a hidden, transparent title bar, as above. The close, minimise and zoom buttons stay above the page, so leave them about 78 points at the left.
 - **Mark what takes clicks.** `app-region` is inherited, so everything inside a drag area drags too. Give each button, tab and field inside one `app-region: no-drag`. A `<wren-view>` is `no-drag` already.
 - **Only the page moves the window.** macOS normally moves a window from a press in its title bar band wherever it sees nothing solid, and a page drawn by another process looks empty to it. A web view made with `dragsWindow` stops that, as Chromium's own windows do, so a press on your page's tabs never moves the window by mistake.
+- **On Windows a drag area is your window's caption.** Over one, Wren Runtime answers Windows' hit test with `HTCAPTION` and hands the press to your window, which Windows then moves as from its caption. Your window procedure sees `WM_NCLBUTTONDOWN` or `WM_NCLBUTTONDBLCLK` with `HTCAPTION`, as for a caption it draws itself.
 - **Only your own page.** Drag areas count only on your own pages, not in a frame inside them or a tab they show. They go when the page reloads, navigates or crashes, and come back with the next page's first layout.
 
 The page can't resize the window.
@@ -243,7 +245,7 @@ Each `wheel` event has `wrenPhase`, for the fingers, and `wrenMomentumPhase`, fo
 - **The lift comes late.** It arrives up to 100 ms after the fingers leave, while Chromium waits to see whether a glide follows. If one does, the lift comes just before the glide's first event.
 - **Speed is yours to work out.** Divide a delta by the time since the last event. Chromium may merge events while the page is busy, adding up their deltas.
 - **Scrolling is unchanged.** The page scrolls as before, and `preventDefault()` works as in Chrome.
-- **Websites can't detect it.** Only your own pages have the phases. Elsewhere `"wrenPhase" in WheelEvent.prototype` is false. Only a Mac's trackpad gives phases.
+- **Websites can't detect it.** Only your own pages have the phases. Elsewhere `"wrenPhase" in WheelEvent.prototype` is false. A Mac's trackpad gives phases, and so does a precision touchpad on Windows. A mouse's wheel reads `"none"` on both.
 
 ## How debugging tools see it
 

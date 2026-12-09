@@ -9,6 +9,11 @@
 // add to a toolbar. Installed extensions are the list Chrome's extensions page
 // shows. App extensions are the ones the app ships, which Wren installs.
 // Native messaging is how an extension talks to the app.
+//
+// Where an administrator's policy makes Enterprise Isolated Mode replace
+// incognito, incognito in this header means isolated mode, as on Chrome's
+// extensions page. Allowing an extension in incognito then allows it in
+// isolated mode, and its state says whether it is allowed there.
 
 #ifndef WREN_PUBLIC_WREN_EXTENSIONS_H_
 #define WREN_PUBLIC_WREN_EXTENSIONS_H_
@@ -226,7 +231,10 @@ WREN_API WrenResult Wren_SetExtensionShowsRequests(WrenProfile* profile,
 // The pinned extensions are those whose actions Chrome shows in its toolbar,
 // in that order. They are the Profile's, for every window of it, and an
 // off-the-record Profile shows its original's. An extension that is turned
-// off is not listed, and keeps its place for when it is turned on.
+// off is not listed, and keeps its place for when it is turned on. An
+// internal extension with an action is listed, and can be pinned and moved,
+// as in Chromium's own menu, though the Profile's list of extensions leaves
+// it out.
 //
 // Pinning and moving return WREN_ERROR_NOT_ALLOWED for an off-the-record
 // Profile, which cannot change them, as in Chrome, for a pin set by policy,
@@ -281,8 +289,8 @@ typedef void (*WrenInstallFromWebStoreCallback)(
 
 // Installs the Chrome Web Store extensions with `extension_ids`, as the user's
 // own installs, the way Chrome installs a user's synced extensions on a new
-// Mac. Ask the user first: Chromium shows no dialog. Each comes in on, with
-// the permissions it asks for. The user may turn it off or remove it.
+// computer. Ask the user first: Chromium shows no dialog. Each comes in on,
+// with the permissions it asks for. The user may turn it off or remove it.
 // WREN_CHANGE_EXTENSIONS reports each install. `callback` gets one result for
 // each ID, in order, once all are done, from the event loop. An ID given
 // twice gets the same result in both places. An off-the-record Profile
@@ -306,7 +314,8 @@ WREN_API void Wren_InstallFromWebStore(WrenProfile* profile,
 //
 // The app lists the extensions it ships in WrenStartup.extensions, at every
 // launch. No launch inherits the list of the one before. There are no calls
-// here. The list and on_profile_extensions are in Wren.h.
+// here but the types below. The list is in WrenStartup.h, and
+// on_profile_extensions in WrenAppDelegate.h.
 //
 // As each persistent or ephemeral Profile loads, Wren asks the app which of
 // them the Profile gets, and how each starts there (on_profile_extensions,
@@ -367,6 +376,38 @@ WREN_API void Wren_InstallFromWebStore(WrenProfile* profile,
 // WrenStartup.manifest_v2 says which Manifest V2 extensions run. A component
 // extension always does.
 
+// An extension the app ships, which Wren installs in the Profiles the app
+// chooses. "App extensions" in WrenExtensions.h says how.
+typedef enum WrenAppExtensionKind {
+  // An ordinary extension, as a .crx file. The user sees it on Chrome's
+  // extensions page, and may turn it off.
+  WREN_APP_EXTENSION_BUNDLED = 0,
+  // A hidden component extension, as a folder whose manifest.json has a key.
+  // The key gives its ID. Chrome's extensions page and Wren_GetExtensionCount
+  // leave it out, and it is always on. WrenExtensions.h says what it may do.
+  WREN_APP_EXTENSION_INTERNAL = 1,
+} WrenAppExtensionKind;
+
+struct WrenAppExtension {
+  WrenAppExtensionKind kind;
+  // Required. An absolute path, in UTF-8: the .crx file, or the internal
+  // extension's folder.
+  const char* path;
+  // For a bundled extension, whether it is on when Wren installs it in a
+  // Profile. Off, it stays off until the user or the app turns it on
+  // (Wren_SetExtensionEnabled). After the install, the Profile keeps whatever
+  // the user or the app chose. An internal extension ignores it.
+  // on_profile_extensions may choose otherwise for one Profile.
+  bool enabled_on_install;
+  // For a bundled extension, whether it is allowed in incognito when Wren
+  // installs it in a Profile, as with Allow in Incognito on Chrome's
+  // extensions page. False, as in Chrome, leaves that to the user or the app
+  // (Wren_SetExtensionAllowedInIncognito). After the install, the Profile
+  // keeps whatever they chose. An internal extension always runs in
+  // incognito. on_profile_extensions may choose otherwise for one Profile.
+  bool allowed_in_incognito_on_install;
+};
+
 // What one Profile gets of one of WrenStartup.extensions.
 typedef struct WrenProfileExtension {
   // The extension's ID, 32 letters from a to p, as `wren extension-id`
@@ -383,7 +424,7 @@ typedef struct WrenProfileExtension {
   bool allowed_in_incognito;
 } WrenProfileExtension;
 
-// on_profile_extensions' request (Wren.h).
+// on_profile_extensions' request (WrenAppDelegate.h).
 struct WrenProfileExtensionsRequest {
   // The Profile's ID, as Wren_CopyProfileID gives it.
   const char* profile_id;
@@ -396,16 +437,20 @@ struct WrenProfileExtensionsRequest {
 
 // --- Native messaging -------------------------------------------------------
 //
-// An extension written for Chrome talks to a program on the Mac through
+// An extension written for Chrome talks to a program on the computer through
 // chrome.runtime.connectNative and sendNativeMessage, which name a native
 // messaging host. In Chrome the host is a process Chromium starts from a
 // manifest on disk. A host in WrenStartup.native_hosts is the app instead: no
 // process starts, and the app hears the port from the event loop.
 //
 // - A name the app declares hides a host on disk with the same name. Any other
-//   name goes to the hosts on disk, as in Chromium. Chromium reads a user's
-//   hosts from the user data folder's NativeMessagingHosts, so hosts installed
-//   for Chrome are not found.
+//   name goes to the hosts on disk, as in Chromium. On macOS, Chromium reads a
+//   user's hosts from the user data folder's NativeMessagingHosts, so hosts
+//   installed for Chrome are not found. On Windows, Chromium reads the hosts
+//   registered in HKEY_CURRENT_USER and then HKEY_LOCAL_MACHINE, under
+//   SOFTWARE\Chromium\NativeMessagingHosts and then
+//   SOFTWARE\Google\Chrome\NativeMessagingHosts, so hosts installed for
+//   Chrome are found.
 // - The extension needs the nativeMessaging permission. An extension not in
 //   the host's extension_ids gets "Access to the specified native messaging
 //   host is forbidden.", and with no handler set every extension gets
@@ -417,6 +462,19 @@ struct WrenProfileExtensionsRequest {
 //   up to 1 MiB, as for any host.
 // - A message comes from an extension. Treat it as input, as a scheme's
 //   handler treats a URL.
+
+// A native messaging host the app answers in its own process. "Native
+// messaging" in WrenExtensions.h says how.
+struct WrenNativeHost {
+  // Required. The name extensions pass to chrome.runtime.connectNative and
+  // sendNativeMessage, by Chromium's rule: lower-case letters, digits, "."
+  // and "_", with no "." at either end or beside another.
+  const char* name;
+  // Required, at least one. The extensions that may reach it, by ID, each 32
+  // letters from a to p.
+  const char* const* extension_ids;
+  size_t extension_id_count;
+};
 
 // One port an extension opened to one of the app's hosts. The pointer is
 // valid from WREN_NATIVE_PORT_OPENED until the WREN_NATIVE_PORT_CLOSED call

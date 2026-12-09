@@ -116,10 +116,16 @@ wren bundle --executable MyBrowser \
 
 | Header | What's in it |
 | --- | --- |
-| `Wren.h` | Shared types and results, startup, changes, your app's callbacks, `Wren_Main`, the versions, and work from other threads |
+| `Wren.h` | Shared types and results, the versions, and work from other threads |
+| `WrenStartup.h` | `Wren_Main` and the startup settings |
+| `WrenChanges.h` | The changes Wren Runtime reports, and which fields of a tab changed |
+| `WrenAppDelegate.h` | Your app's callbacks, and the answers some of them return |
 | `WrenBrowser.h` | Profiles, their password manager and autofill, importing history, Browsers, several Browsers in one window, full screen and side panels |
 | `WrenCookies.h` | A Profile's cookies, reading, setting, deleting and watching them, and its cookie settings |
-| `WrenTabs.h` | Tabs and navigation, tab groups, a tab's view, splits, DevTools, and what a tab is doing |
+| `WrenTabs.h` | Tabs, tab groups, a tab's view, DevTools, and what a tab is doing |
+| `WrenNavigation.h` | A tab's navigation, and asking your app about it |
+| `WrenCapture.h` | Pictures of a tab's page |
+| `WrenSplitTabs.h` | Two tabs side by side |
 | `WrenExtensions.h` | Extensions' buttons, a Profile's installed extensions, installing from the Chrome Web Store, and your app's own |
 | `WrenToolbar.h` | Where bubbles open from, page actions and site setting icons |
 | `WrenDownloads.h` | A Profile's downloads and download history, the download button, and the prompts before closing or quitting |
@@ -144,7 +150,7 @@ wren bundle --executable MyBrowser \
 - **`Wren_PostToMainThread` works from any thread,** from just before `on_ready` until the event loop ends. It runs your function on the main thread, from the event loop, in the order each thread posted. Work still waiting when the event loop ends gets its `discard` function instead, on the main thread, before `Wren_Main` returns.
 - **Completion callbacks run later,** from the event loop, never inside the call that started them. That goes for `Wren_OpenProfile`, `Wren_CreateBrowser` and the rest.
 - **Most delegate callbacks run from the event loop,** including `on_changed`, `on_reopen` and `on_open_urls`, so they can call any function.
-- **Some run inside Chromium's call.** `on_popover`, `on_fullscreen`, `on_downloads_prompt`, `on_quit_prompt`, `on_quit_committed` and `on_navigation` run while Chromium waits. Until they return, calls that change Browsers, tabs, navigation or popovers return `WREN_ERROR_NOT_ALLOWED`. `on_profile_extensions` also runs inside Chromium's call, and can make no Wren Runtime calls at all.
+- **Some run inside Chromium's call.** `on_popover`, `on_fullscreen`, `on_downloads_prompt`, `on_quit_prompt`, `on_quit_committed`, `on_navigation`, `on_context_menu`, `on_shortcut`, `on_key` and `on_open_tab` run while Chromium waits. Until they return, calls that change Browsers, tabs, navigation or popovers return `WREN_ERROR_NOT_ALLOWED`. `on_profile_extensions` also runs inside Chromium's call, and can make no Wren Runtime calls at all.
 - **Closing is a request.** `Wren_CloseTab`, `Wren_CloseTabs`, `Wren_CloseBrowsers` and `Wren_Quit` take effect after you return, and a page can cancel them. `Wren_CloseTabWithoutAsking` takes effect after you return too, and no page can cancel it. Every other call takes effect before it returns, and its `on_changed` record follows later.
 
 ### Handles

@@ -23,8 +23,8 @@
 //   its icon and its progress ring. Chromium decides all of these, as it does
 //   for Chrome.
 // - Before a Browser closes, or the app quits, with downloads in progress
-//   that would be cancelled, Wren asks on_downloads_prompt (Wren.h). On macOS
-//   a closing Browser asks only if it is the last Browser of an off-the-record
+//   that would be cancelled, Wren asks on_downloads_prompt (WrenAppDelegate.h).
+//   A closing Browser asks only if it is the last Browser of an off-the-record
 //   Profile. A normal Profile's downloads go on for as long as the app runs.
 
 #ifndef WREN_PUBLIC_WREN_DOWNLOADS_H_

@@ -115,7 +115,7 @@ Then follow [Getting started](docs/getting-started.md). It takes you from an emp
 
 ## Requirements
 
-- A Mac with Apple silicon. Other platforms aren't supported yet.
+- A Mac with Apple silicon. Windows has no release yet, and Linux isn't supported.
 - Xcode or the Command Line Tools, and Rust 1.85 or later for Rust apps.
 - Your app runs on macOS 13 or later.
 

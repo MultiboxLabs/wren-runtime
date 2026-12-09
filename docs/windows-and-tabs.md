@@ -31,7 +31,7 @@ Attach every Browser you show, after its view is in a window. Attaching again mo
 
 ## Tab views
 
-Each tab has a view, `tab.view`, an ordinary `NSView` that shows its page. It's the same view for the tab's whole life, even when Chromium replaces the page inside it or the tab moves to another Browser.
+Each tab has a view, `tab.view`, an ordinary `NSView` that shows its page. On Windows it's an `HWND`, which you make a child window of your own window with `SetParent` and size with `SetWindowPos`. It's the same view for the tab's whole life, even when Chromium replaces the page inside it or the tab moves to another Browser.
 
 Chromium draws a page only while its view is in a window and neither it nor any view around it is hidden. Take background tabs' views out of the window, or hide them, and their pages stop drawing. The page is the size of its view, at the scale of the window's screen.
 
@@ -269,7 +269,7 @@ There are three answers:
 - **`.cancel`** stops it. The tab stays on its page, with no error page.
 - **`.openInNewTab`** stops it, and opens its URL in a new tab in front, next to the tab, as a `target=_blank` link would. A form's POST is sent once, from the new tab. At a redirect, the new tab loads the redirect's target.
 
-The new tab's state says the watched tab opened it, as a foreground tab, and its `openedForNavigation` is the request's `id`. Both are set by the time `changed` first reports the tab, so you know which tab your answer opened.
+The new tab's state says the watched tab opened it, as a foreground tab, and its `openedForRequest` is the request's `id`. Both are set by the time `changed` first reports the tab, so you know which tab your answer opened.
 
 `navigation` runs inside Chromium's call, so decide and return. Calls that navigate, such as `tab.navigate(to:)`, throw `.notAllowed` until it returns. If you send a watched tab's very first navigation away, the tab stays blank. Close it afterwards with `DispatchQueue.main.async` if you don't want it.
 
@@ -371,6 +371,57 @@ delegate.browserOpened = { browser, type, opener in
 
 A Browser you ignore stays open with nowhere to show, so if you don't want popups, close them.
 
+### Where a page's new tab opens
+
+Your app can decide where a page's new tab or window goes before Chromium makes a Browser for it. A Shift-click can then open as a tab in the same window, or as a peek, with no window made and closed again, so extensions never hear of a window and the session never saves one. `openTab` answers each open:
+
+```swift
+// A Shift-click opens as a tab right after its page, in front, in the same
+// window. Everything else, Open Link in New Window included, opens as
+// Chromium would.
+delegate.openTab = { request in
+    guard request.openedAs == .window, !request.fromContextMenu,
+          let browser = request.tab.browser,
+          let index = request.tab.index
+    else { return .asChromium }
+    return .inBrowser(browser, index: index + 1, active: true)
+}
+```
+
+```rust
+// A Shift-click opens as a tab right after its page, in front, in the same
+// window. Everything else, Open Link in New Window included, opens as
+// Chromium would.
+fn open_tab(&self, _mt: MainThread, request: &OpenTabRequest) -> OpenTabAnswer {
+    match (request.opened_as, request.tab.browser(), request.tab.index()) {
+        (TabOpenedAs::Window, Some(browser), Some(index)) if !request.from_context_menu => {
+            OpenTabAnswer::InBrowser {
+                browser,
+                index: Some(index + 1),
+                active: true,
+            }
+        }
+        _ => OpenTabAnswer::AsChromium,
+    }
+}
+```
+
+Chromium asks about every tab or window a page opens: a ⌘-click, a middle click, a Shift-click, Open Link in New Tab or New Window, a `target=_blank` link and `window.open`, from any frame of a tab's page. `openedAs` says how Chromium would open it, as `.foregroundTab`, `.backgroundTab`, `.window` or `.popup`, and `userGesture` whether a click or a key started it. `fromContextMenu` says the page's context menu started it. A Shift-click and Open Link in New Window both open as `.window`, so a `.window` open that isn't from the menu is always Shift held on the page: a click, ⇧-Return on a link, or the page's `window.open` while it handled one. Chromium doesn't ask about your own calls, an extension's tabs, Open Link in Incognito Window, or a popup its blocker stopped.
+
+There are five answers:
+
+- **`.asChromium`** opens it as Chromium would. It's also what you get without `openTab`.
+- **`.inBrowser`** opens it as a tab in a normal Browser of the same Profile, at the index you give, or where Chromium would put it with no index, in front or behind. Wren Runtime never brings that Browser's window forward, so do that yourself if you want it.
+- **`.inNewBrowser`** opens it in a new normal Browser, which reaches `browserOpened`. A popup the page asked for then gets a full window.
+- **`.inNewPopup`** opens it in a new popup Browser, which reaches `browserOpened` as `.popup`. A link asks for no size, so the window starts at Chromium's default size for a popup, and you size it in `browserOpened`.
+- **`.nowhere`** opens nothing. A `window.open` page closes, and its opener sees it closed.
+
+An answer Wren Runtime can't follow, such as a Browser of another Profile or a popup Browser, opens the tab as Chromium would. A `window.open` page keeps `window.opener` wherever it goes, because it's the same page.
+
+The new tab's state reads the request's `id` in `openedForRequest`, by the time `changed` or `browserOpened` first reports the tab, so you can find the tab your answer placed. `openedBy` and `openedAs` still say how the page opened it, so a Shift-click placed as a tab still reads `.window`.
+
+`openTab` runs inside Chromium's call, so decide and return. Calls that change tabs or Browsers, such as `browser.addTab`, throw `.notAllowed` until it returns. Do what follows, such as marking the new tab as a peek, from `DispatchQueue.main.async`.
+
 ## When Chromium asks to move or resize a window
 
 Sometimes Chromium asks for a Browser's window to move, resize, minimise, zoom or restore. An extension calls `chrome.windows.update`, a debugging tool sets the window's bounds, or a popup's page calls `resizeTo` or `moveTo`. The window is yours, so Chromium asks through `windowRequest`, and you do it, adapt it or ignore it. Whatever you do, Chromium then reads the window as it is, and so do extensions and DevTools.
@@ -404,7 +455,7 @@ fn window_request(&self, _: MainThread, browser: Browser, request: WindowRequest
 }
 ```
 
-- The frame is in AppKit's screen coordinates, as `requestedBounds` is.
+- The frame is in AppKit's screen coordinates, as `requestedBounds` is. On Windows both are in physical pixels of the virtual screen.
 - Chromium only asks for a change, never for what the window already is, and only for a Browser attached to a view.
 - A frame or `.normal` for a window in full screen means leaving full screen first, as Chrome does.
 - A Browser in the background shares its window with the one in front, so ignore its requests, as above, or bring it forward first.
@@ -583,6 +634,9 @@ The address field and its suggestions, the site icon, extensions' buttons and Ch
 | `tab.setIgnoresInput` | `BrowserTab::set_ignores_input` | `Wren_SetTabIgnoresInput` |
 | `tab.setWatchesNavigations` | `BrowserTab::set_watches_navigations` | `Wren_SetTabWatchesNavigations` |
 | `AppDelegate.navigation`, `NavigationRequest` | `App::navigation`, `NavigationRequest` | `on_navigation`, `WrenNavigationRequest` |
+| `AppDelegate.openTab`, `OpenTabRequest`, `OpenTabAnswer` | `App::open_tab`, `OpenTabRequest`, `OpenTabAnswer` | `on_open_tab`, `WrenOpenTabRequest`, `WrenOpenTabAnswer` |
+| `request.fromContextMenu` | `OpenTabRequest::from_context_menu` | `WrenOpenTabRequest.from_context_menu` |
+| `tab.state().openedForRequest` | `TabState::opened_for_request` | `WrenTabState.opened_for_request` |
 | `tab.state().media` | `TabState::media` | `WrenTabState.media` |
 | `tab.text(.mediaTitle)` | `BrowserTab::text(TabText::MediaTitle)` | `Wren_CopyTabText`, `WREN_TAB_TEXT_MEDIA_TITLE` |
 | `tab.mediaArtworkPNG` | `BrowserTab::media_artwork_png` | `Wren_CopyTabMediaArtworkPNG` |

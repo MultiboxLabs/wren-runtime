@@ -91,7 +91,7 @@ WREN_API size_t Wren_CopyLocationText(WrenBrowser* browser,
                                       char* buffer,
                                       size_t size);
 
-// Why on_focus_location_bar runs (Wren.h).
+// Why on_focus_location_bar runs (WrenAppDelegate.h).
 typedef enum WrenLocationFocus {
   // Focus the field, as for ⌘L or the New Tab page.
   WREN_LOCATION_FOCUS_ADDRESS = 0,

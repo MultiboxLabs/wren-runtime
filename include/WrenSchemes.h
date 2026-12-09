@@ -31,6 +31,44 @@
 extern "C" {
 #endif
 
+// What one of the app's URL schemes may do (WrenScheme.privileges).
+typedef enum WrenSchemePrivileges {
+  WREN_SCHEME_PLAIN = 0,
+  // URLs have a host and a path, as https URLs do, such as
+  // "app://ui/index.html". So relative URLs resolve, each host is an origin of
+  // its own, and pages have web storage. Without this, a URL is opaque, as a
+  // data: URL is.
+  WREN_SCHEME_STANDARD = 1u << 0,
+  // Pages are secure contexts. Loading them from an https page is not mixed
+  // content.
+  WREN_SCHEME_SECURE = 1u << 1,
+  // The scheme's own pages may fetch() its URLs. Pages of other origins
+  // cannot read its responses.
+  WREN_SCHEME_FETCH = 1u << 2,
+  // Other pages may reach the scheme. A website, an extension or another of
+  // the app's schemes may link to its pages, frame them, and load its scripts
+  // and images, as they may from an https URL. They still cannot read its
+  // responses.
+  //
+  // Without this, the scheme is closed. Its handler gets requests only for
+  // what the app or the user opens, such as a tab's or a web view's URL or a
+  // typed address, and for what the scheme's own pages ask for. Every other
+  // request fails without reaching the handler. Leave it out for pages that
+  // are the browser's own, such as its UI and its settings.
+  WREN_SCHEME_WEB_ACCESSIBLE = 1u << 3,
+} WrenSchemePrivileges;
+
+// A URL scheme the app answers itself. See WrenSchemes.h.
+struct WrenScheme {
+  // The scheme's name, such as "app". A lower-case letter, then lower-case
+  // letters, digits, "+", "-" and ".", up to 64 characters. It may not be one
+  // of Chromium's own, such as https, file, chrome, chrome-extension, about,
+  // data or mailto.
+  const char* name;
+  // WrenSchemePrivileges, combined.
+  uint32_t privileges;
+};
+
 // One request for a URL on a declared scheme.
 //
 // The app must answer each request exactly once, with Wren_RespondWithData,

@@ -145,7 +145,7 @@ A built-in extension has more rights than any other:
 
 | What | An internal extension |
 | --- | --- |
-| Who sees it | It isn't on Chrome's extensions page, or in `extensionIDs`. Its button and side panel work as any extension's do. |
+| Who sees it | It isn't on Chrome's extensions page, or in `extensionIDs`. Its button and side panel work as any extension's do, and your app can pin and move its button by its ID. |
 | Who can turn it off | Nobody, not even your app. Nobody can limit the sites it reads. |
 | Extension APIs | It passes every API's checks, so it has Chromium's private APIs, such as `settingsPrivate`, and others such as `processes`, `dns` and `hid`. |
 | Pages | It can script pages other extensions can't, and use `chrome://resources` and `chrome://theme`. It can let every page message it, through `externally_connectable`. |
@@ -179,7 +179,7 @@ The completion runs once every ID is done, with a result for each, in order: ins
 
 ## Letting an extension talk to your app
 
-Chrome lets an extension talk to a program on the Mac through native messaging. `chrome.runtime.connectNative` opens a port to a named host, and `chrome.runtime.sendNativeMessage` sends one message and waits for the answer. In Chrome, the host is a program Chromium starts. With Wren Runtime, your app can be the host instead, and answer inside its own process. No program starts, and only the extensions you name can reach it.
+Chrome lets an extension talk to a program on the computer through native messaging. `chrome.runtime.connectNative` opens a port to a named host, and `chrome.runtime.sendNativeMessage` sends one message and waits for the answer. In Chrome, the host is a program Chromium starts. With Wren Runtime, your app can be the host instead, and answer inside its own process. No program starts, and only the extensions you name can reach it.
 
 Name the host at launch, with the extensions that may reach it:
 
@@ -218,7 +218,7 @@ The extension sees the same errors Chrome would give it:
 - **Ports.** A port gives the extension's ID and its Profile, and an extension in an incognito Profile gives the Profile it came from. Each port ends with one `.closed`, whichever side closed it, and its calls then fail with `.closed`.
 - **Treat messages as input.** They come from an extension, so check them as you'd check a URL a page asks for.
 - **Policies.** The `NativeMessagingBlocklist` and `NativeMessagingAllowlist` policies apply to your app's hosts. `NativeMessagingUserLevelHosts` doesn't, because your hosts are part of your app.
-- **Hosts on disk.** A name your app doesn't declare goes to the hosts on disk, as in Chromium, and one it declares hides a host on disk with that name. Chromium looks for a person's hosts in `NativeMessagingHosts` in your app's data folder, so a host a program installed for Chrome, such as a password manager's, isn't found. Hosts in `/Library/Application Support/Chromium/NativeMessagingHosts` are.
+- **Hosts on disk.** A name your app doesn't declare goes to the hosts on disk, as in Chromium, and one it declares hides a host on disk with that name. Chromium looks for a person's hosts in `NativeMessagingHosts` in your app's data folder, so a host a program installed for Chrome, such as a password manager's, isn't found. Hosts in `/Library/Application Support/Chromium/NativeMessagingHosts` are. On Windows, Chromium finds a host in the registry, under `HKEY_CURRENT_USER` and then `HKEY_LOCAL_MACHINE`, at `SOFTWARE\Chromium\NativeMessagingHosts` and then `SOFTWARE\Google\Chrome\NativeMessagingHosts`, so a host installed for Chrome is found there.
 
 ## The names in Swift, Rust and C
 

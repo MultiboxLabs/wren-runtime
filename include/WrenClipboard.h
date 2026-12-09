@@ -40,15 +40,19 @@ typedef struct WrenClipboardData {
   // A URL. NULL for none.
   const char* url;
   // The URL's title, which a paste into rich text may show. NULL or "" for
-  // none.
+  // none. Windows' clipboard has no place for it, so there Chromium writes
+  // none, and a read gives none.
   const char* url_title;
   // Hidden from clipboard viewers and history, as Chrome's password manager
   // marks a copied password. A read says whether the writer marked it so.
-  // Chrome's Paste and Go refuses such data.
+  // Chrome's Paste and Go refuses such data. On Windows Chromium writes it as
+  // it writes an off_the_record copy, kept out of clipboard history and the
+  // cloud clipboard, and a read gives false.
   bool concealed;
   // Kept out of clipboard history and on this device, as Chromium marks a copy
   // from an off-the-record Profile. On a Mac, macOS deletes it from the
-  // clipboard 5 minutes after the write. Set it for a copy from an
+  // clipboard 5 minutes after the write. On Windows it is kept out of
+  // clipboard history and the cloud clipboard. Set it for a copy from an
   // off-the-record Profile's Browser. A read gives false.
   bool off_the_record;
 } WrenClipboardData;

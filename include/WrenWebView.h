@@ -23,8 +23,8 @@
 //   (WrenContextMenus.h). Elsewhere, the page sends its own items from its
 //   contextmenu event to the app, and the app shows them
 //   (Wren_ShowContextMenu).
-// - A key the page does not handle goes to the app's main menu, as a tab's
-//   does. So the menu's shortcuts work while the page has focus.
+// - A key runs the app's shortcuts, as a tab's does (WrenKeyboard.h). A key
+//   the page and the shortcuts leave goes to the main menu.
 // - The app reads whether the page is loading, failed to load, lost its
 //   process or has drawn, and hears each change. See "Loading and crashing".
 
@@ -122,7 +122,8 @@ WREN_API WrenWebView* Wren_CreateWebView(WrenProfile* profile,
 // Ends the page and the handle. The view leaves its window.
 WREN_API void Wren_DestroyWebView(WrenWebView* view);
 
-// Returns the view's NSView. Borrowed, and valid until Wren_DestroyWebView.
+// Returns the view's NSView on macOS, or its HWND on Windows. Borrowed, and
+// valid until Wren_DestroyWebView.
 //
 // The app places it like any view. Chromium treats it as it treats a tab's
 // view (see "Tab views" in WrenTabs.h). The page is visible while the view is
@@ -186,8 +187,14 @@ WREN_API WrenResult Wren_GetWebViewState(WrenWebView* view,
 // Wren_LoadWebView loads an address the app gives instead.
 WREN_API WrenResult Wren_ReloadWebView(WrenWebView* view);
 
-// Gives the page keyboard focus within its view's window. It restores focus
-// to the element that had it. It does not make the window key.
+// Gives the page keyboard focus within its view's window. If a tab or panel
+// that an element of the page shows has the keyboard, the page takes it, and
+// no element of the page has focus. Otherwise the element that last had
+// focus gets it back. It does not make the window key.
+//
+// Don't call it only because the window became key: a tab that had the
+// keyboard would lose it. On the Mac a window keeps what has its keyboard
+// while another window is key.
 WREN_API WrenResult Wren_FocusWebView(WrenWebView* view);
 
 // Opens DevTools for the view's page, of either kind. If DevTools is already
@@ -286,12 +293,45 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 //   tab. So a page can keep an element for every tab, and switch tabs by
 //   which elements are hidden. A tab whose page leaves its element and comes
 //   back, when the element goes or its data-id changes, shows its canvases
-//   blank until the page draws to them again.
+//   blank until the page draws to them again. An element the page moves in
+//   its document, taking it out and putting it back in the same task as
+//   insertBefore does, keeps its page.
+// - A tab's page in an element draws all of itself inside the web view's
+//   window, however the element's ancestors clip it, so a page can animate
+//   an element by laying its page out once and animating a clip. A move or a
+//   clip of the element asks nothing of the page.
+// - With the element's waitForPage set, each new size of the element holds
+//   the web view's frame until its page has drawn at that size, up to
+//   Chromium's deadline of four frames. Without it, as by default, the web
+//   view's frame shows the page's last frame until then, so a size that
+//   changes on every frame doesn't wait at each.
+// - The element's whenDrawn() resolves true once its page has drawn at the
+//   element's size, as laid out when it is called, and that frame is on
+//   screen. It resolves false for an element that shows nothing, a hidden,
+//   discarded or crashed page, or no such frame within 1 s.
 // - The page learns the IDs from the app, in its address or by asking (see
 //   "Messages").
-// - Wren defines the element in the page with a script of its own. A page
-//   whose Content-Security-Policy forbids inline script or plugins
-//   (script-src, object-src) has no <wren-view>.
+// - The element's capture() gives the page a picture of the page it shows,
+//   as an ImageBitmap: a tab's page alone, as Wren_CaptureTab's, or a side
+//   panel's. Viz copies the last frame on the GPU, with no readback, and
+//   Blink copies that into an image of its own, which WebGL draws. It
+//   resolves null for an element that shows nothing, a hidden, discarded or
+//   crashed page, or no frame within 1 s, and rejects with NotAllowedError
+//   under the DisableScreenshots policy unless the page sets ignorePolicy.
+// - With closePicture set, the element takes a picture of its tab as the tab
+//   closes, however the close started, and fires wrenviewclose with it.
+//   Until then it shows the tab's last frame, while it stays in the
+//   document. A close the page cancels, and a tab that moves to another
+//   Browser, fire nothing.
+// - The element's focus() gives its page the keyboard, as Wren_FocusTab
+//   does, with no call to the app. It does nothing for a tab that ignores
+//   input, or before the page has arrived (WrenTabState.in_element).
+// - products/wren-page/wren.d.ts, a release's page/wren.d.ts, has the
+//   element's types.
+// - Wren defines the element in the page before the page's first script,
+//   whatever the page's Content-Security-Policy says of inline script. The
+//   element is made of plugin elements, so a page whose policy forbids
+//   plugins (object-src) has an empty <wren-view>.
 // - What Chromium shows for a tab outside its page is not in the element.
 //   Context menus, <select> lists and dialogs are windows of their own.
 // - A tab's dialog is centred over its element when the Browser is attached
@@ -356,7 +396,9 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 //
 // - A left mouse-down starts moving the window, and does not reach the page.
 // - A double click does what the user chose in System Settings for a title
-//   bar's double click: zoom, fill, minimise or nothing.
+//   bar's double click: zoom, fill, minimise or nothing. On Windows it does
+//   what a double click on a caption does, and maximises or restores the
+//   window.
 // - Right clicks, control-clicks, scrolling and pointer movement reach the
 //   page as anywhere else. So a drag area still gets its contextmenu event and
 //   its hover styles.
@@ -366,10 +408,11 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 // `drag_area_clicks` the view tells a click from a drag instead:
 //
 // - A left press moves the window once the pointer moves more than 3 points,
-//   and the page sees none of it. Released before then, it is a click, and
-//   the page gets it then: its mousedown, mouseup and click come at the
-//   release. In a window that is not key, the page gets it only where a
-//   page's first click would reach it anywhere else.
+//   or on Windows past the system's drag distance, and the page sees none of
+//   it. Released before then, it is a click, and the page gets it then: its
+//   mousedown, mouseup and click come at the release. In a window that is not
+//   key, the page gets it only where a page's first click would reach it
+//   anywhere else.
 // - A double click gives the page both clicks, then does the title bar's
 //   action, as above. The page cannot stop it.
 //
@@ -383,6 +426,11 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 //   that reaches the top: NSWindowStyleMaskFullSizeContentView, a transparent
 //   title bar and a hidden title. Wren changes nothing about the window. The
 //   window's own buttons stay above the page, so leave them room.
+// - On Windows a drag area is the app's window's caption. Each window inside
+//   the view answers Windows' hit test over a drag area with HTCAPTION, and
+//   hands the press to the app's window, which Windows then moves. The app's
+//   window procedure sees the press as WM_NCLBUTTONDOWN, or
+//   WM_NCLBUTTONDBLCLK, with HTCAPTION.
 // - Only the page's drag areas move the window. In the title bar's band,
 //   macOS moves a window from a press wherever it sees nothing opaque, and a
 //   page drawn out of process looks empty to it. The view stops macOS from
@@ -464,12 +512,15 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 // does, from the page's own pixels. One made with `glass` draws a blur and
 // colour filters with Core Animation where the call is false too, so in a
 // transparent page the blur still shows the window behind the view.
+//
+// Windows draws no glass, so there it is false, and the pages of a view made
+// with `glass` draw the fallback.
 WREN_API bool Wren_CanDrawGlass(void);
 
 // --- Scroll phases ----------------------------------------------------------
 //
 // The app's own pages in a view made with `wheel_phases`, in any frame, read
-// the phases of a trackpad's scroll on each `wheel` event, as AppKit gives
+// the phases of a trackpad's scroll on each `wheel` event, as the system gives
 // them, to follow the fingers as a native control does:
 //
 //   addEventListener('wheel', e => {
@@ -497,7 +548,8 @@ WREN_API bool Wren_CanDrawGlass(void);
 // what it does in Chrome. A page that is not the app's own (see "Trusted
 // origins"), a page in a view made without the option, and a tab's page have
 // neither the fields nor the events, so a website cannot tell Wren from Chrome
-// by them. Only the Mac's trackpads give phases.
+// by them. On macOS a trackpad gives phases, and on Windows a precision
+// touchpad does. A mouse's wheel reads "none" on both.
 
 // --- Messages ---------------------------------------------------------------
 //

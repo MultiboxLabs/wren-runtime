@@ -20,6 +20,7 @@ Then read [How a Wren Runtime app works](app-model.md). It explains Profiles, Br
 | [A browser drawn in HTML](html-browser.md) | A browser whose whole window is one web page, over a small native host |
 | [Startup](startup.md) | Where your data lives, which main menu you get, and your name and logo in Chromium's own pages |
 | [Menus](menus.md) | The main menu and context menus, with Chrome's commands among yours, and a prompt before quitting |
+| [The keyboard](keyboard.md) | Your shortcuts in one list, Chrome's keys for its commands, and keys before or after the page |
 | [Extensions your app ships](extensions.md) | Extensions that come with your app, in the Profiles you choose |
 
 ## Adding web pages to an app
@@ -30,6 +31,7 @@ Then read [How a Wren Runtime app works](app-model.md). It explains Profiles, Br
 | [Web views](web-views.md) | A page in your window that isn't a tab, such as a panel or a whole window of UI |
 | [Messages between a page and your app](messages.md) | A web view's page calling your code, and your code telling the page what changed |
 | [Views in a web view](views-in-web-views.md) | Tabs and side panels shown inside a web view's page |
+| [Handling a `<wren-view>`](wren-view.md) | Switching, resizing, animating and moving the elements that show tabs, without flicker |
 | [Anchors in a web view](anchors-in-web-views.md) | Chromium's bubbles opening from buttons your page draws |
 | [Your own URL schemes](schemes.md) | Pages served from your app's code and resources, at addresses such as `app://settings` |
 
@@ -52,9 +54,15 @@ The headers document every function in full. A release has them in its `include`
 
 | Header | What's in it |
 | --- | --- |
-| [`Wren.h`](../include/Wren.h) | Starting Wren Runtime, your app's callbacks, changes, and work from other threads |
+| [`Wren.h`](../include/Wren.h) | The types every header shares, the versions, and work from other threads |
+| [`WrenStartup.h`](../include/WrenStartup.h) | Starting Wren Runtime, and its settings |
+| [`WrenChanges.h`](../include/WrenChanges.h) | The changes Wren Runtime reports |
+| [`WrenAppDelegate.h`](../include/WrenAppDelegate.h) | Your app's callbacks |
 | [`WrenBrowser.h`](../include/WrenBrowser.h) | Profiles, Browsers, full screen and side panels |
-| [`WrenTabs.h`](../include/WrenTabs.h) | Tabs, groups, splits and DevTools |
+| [`WrenTabs.h`](../include/WrenTabs.h) | Tabs, groups, a tab's view and DevTools |
+| [`WrenNavigation.h`](../include/WrenNavigation.h) | A tab's navigation, and asking your app about it |
+| [`WrenCapture.h`](../include/WrenCapture.h) | Pictures of a tab's page |
+| [`WrenSplitTabs.h`](../include/WrenSplitTabs.h) | Two tabs side by side |
 | [`WrenExtensions.h`](../include/WrenExtensions.h) | Extensions' buttons, the installed extensions, and your app's own |
 | [`WrenToolbar.h`](../include/WrenToolbar.h) | Where bubbles open from, page actions and site setting icons |
 | [`WrenDownloads.h`](../include/WrenDownloads.h) | Downloads, the download button, and the prompts before closing or quitting |

@@ -33,14 +33,8 @@
 // dialogs, extension installs, the dialogs a popover opens, and the prompts
 // of a page's <permission> elements.
 //
-// on_popover runs inside Chromium's call, as on_fullscreen does (Wren.h).
-// Every other callback runs from the event loop. on_popover may read
-// anything. But until it returns, Wren refuses calls that change Profiles,
-// Browsers, tabs, navigation, anchors, extension actions, popovers or full
-// screen. They return WREN_ERROR_NOT_ALLOWED, or report it to their callback.
-// Wren_AttachBrowserToView does nothing. Do that work afterwards, for example
-// from a dispatched block. Wren_Quit, which takes effect later, is allowed, and
-// so are retaining and releasing handles.
+// on_popover runs inside Chromium's call, with the rules WrenAppDelegate.h
+// gives such callbacks.
 //
 // A request the app answers with WREN_POPOVER_APP stays open until the app
 // closes it with Wren_ClosePopover, or Wren withdraws it. WREN_CHANGE_POPOVER
@@ -142,6 +136,15 @@ typedef enum WrenPopoverKind {
   // It is not about one tab, so it stays across tab switches. See
   // WrenDownloads.h.
   WREN_POPOVER_DOWNLOADS = 12,
+  // Chrome's QR code for an address, from the page menu's Create QR Code for
+  // this Page or for this Image. See url. The app that draws its own can show
+  // Chromium's picture of the code with Wren_CopyQRCodePNG.
+  //
+  // Chrome's bubble shows the address in a field the person can edit, which
+  // draws the code again, with Copy and Download buttons. While it is open,
+  // another request for the tab's QR code does nothing, so Wren does not ask.
+  // Nothing asks while the QRCodeGeneratorEnabled policy is off.
+  WREN_POPOVER_QR_CODE = 13,
 } WrenPopoverKind;
 
 typedef enum WrenPopoverTrigger {
@@ -178,6 +181,9 @@ struct WrenPopoverRequest {
   // For DOWNLOADS, the download whose warning to show, or WREN_NO_DOWNLOAD
   // for the list.
   WrenDownloadID download;
+  // For QR_CODE, the address to encode: the page's, or the image's for
+  // Create QR Code for this Image. NULL for any other kind.
+  const char* url;
 };
 
 // Returns the open request of this kind in the Browser that the app answered
@@ -193,6 +199,23 @@ WREN_API WrenPopoverID Wren_GetOpenPopover(WrenBrowser* browser,
 // WREN_CHANGE_POPOVER follows. Returns WREN_ERROR_POPOVER_CLOSED if the
 // request has already closed.
 WREN_API WrenResult Wren_ClosePopover(WrenPopoverID popover);
+
+// Makes Chrome's picture of the QR code that encodes `text`, as its bubble
+// draws it: round dots, rounded corners, its dinosaur in the middle, and a
+// white margin. Copies it as a PNG, `points` square (1 to 1024) at `scale` (up
+// to 4), into `buffer` if `size` is large enough, and sets `*png_size` to the
+// PNG's size. It is not tied to a request, so it serves any text.
+//
+// Returns WREN_ERROR_INVALID_ARGUMENT for a NULL or empty `text`, `text` too
+// long for a QR code, a size or scale out of range, or a NULL `png_size`.
+// Chrome's bubble says so as "Can't create QR code for URLs longer than 2000
+// characters", but the limit is the code's: about 2,300 bytes of UTF-8.
+WREN_API WrenResult Wren_CopyQRCodePNG(const char* text,
+                                       int points,
+                                       double scale,
+                                       uint8_t* buffer,
+                                       size_t size,
+                                       size_t* png_size);
 
 // --- State ------------------------------------------------------------------
 //
@@ -571,7 +594,8 @@ WREN_API WrenResult Wren_Zoom(WrenBrowser* browser,
 // On macOS the find text is the same in every tab. It is the system's find
 // pasteboard, which Chromium follows, for example after another app's Use
 // Selection for Find. Typing in the bar writes it, except off the record.
-// WREN_CHANGE_FIND reports each change.
+// WREN_CHANGE_FIND reports each change. On Windows each tab has its own find
+// text, as in Chrome there.
 
 typedef struct WrenFindState {
   WrenPageToken page;

@@ -62,7 +62,7 @@ try tab.close()
 
 `tab.close()` asks the page and returns at once, as Chrome's Close Tab does. To close several tabs as one and learn how it went, use `BrowserTab.close(_:completion:)`. Every tab stays open if one page keeps its tab with `beforeunload`, and the completion then gets `.cancelled`.
 
-`tab.view` is the `NSView` that shows the tab's page. [Windows and tabs](windows-and-tabs.md) covers where to put it.
+`tab.view` is the view that shows the tab's page, an `NSView` on a Mac and an `HWND` on Windows. [Windows and tabs](windows-and-tabs.md) covers where to put it.
 
 Tab groups, splits and popover requests work the same way, as `TabGroup`, `TabSplit` and `Popover` values.
 
@@ -104,24 +104,25 @@ Your app's callbacks are fields of `AppDelegate`. Only `browserOpened` is requir
 | `changed` | Something changed. See [Changes](#changes). |
 | `quitCommitted` | A quit can no longer be cancelled. It runs once, before any Browser closes. |
 | `willQuit` | The app is about to quit. It runs once, after every Browser has closed. |
-| `reopen` | Someone clicked the Dock icon while the app was running. |
-| `openURLs` | macOS asked the app to open URLs or files. Wren Runtime opens nothing itself. The request says where they came from: an app on the Mac, Handoff, or unknown. |
+| `reopen` | Someone clicked the Dock icon while the app was running. Windows has no Dock, so it never runs there. |
+| `openURLs` | macOS asked the app to open URLs or files. Wren Runtime opens nothing itself. The request says where they came from: an app on the Mac, Handoff, or unknown. On Windows the URLs come from a second launch of your app, and their source is unknown. |
 | `focusLocationBar` | Chromium wants your address field focused, such as on the New Tab page. |
 | `windowRequest` | Chromium asks for a window to move, resize, minimise, zoom or restore. You can do it, adapt it or ignore it. |
 | `popover` | Chromium is about to open a popover. You say whether it shows Chromium's, yours or none. |
 | `fullscreen` | A page wants its window in or out of full screen. You say whether you'll do it. |
-| `menuCommand` | Someone chose one of your items in the main menu or the Dock menu. See [Menus](menus.md). |
+| `menuCommand` | Someone chose one of your items in the main menu or the Dock menu, which is the taskbar's Jump List on Windows. See [Menus](menus.md). |
 | `downloadsPrompt` | Quitting or closing would cancel downloads in progress. You say whose prompt shows. |
-| `quitPrompt` | ⌘Q would warn before quitting. You say whose warning shows. See [Menus](menus.md#asking-before-quitting). |
+| `quitPrompt` | ⌘Q would warn before quitting. You say whose warning shows. It never runs on Windows. See [Menus](menus.md#asking-before-quitting). |
 | `profileExtensions` | A Profile is loading. You say which of your extensions it gets. See [Extensions your app ships](extensions.md). |
 | `navigation` | A tab that asks before leaving its page is about to. You say whether it goes. See [Windows and tabs](windows-and-tabs.md#keeping-a-tab-on-its-site). |
+| `shortcut` | A key ran an entry of your shortcut list. You say whether you take it. See [The keyboard](keyboard.md). |
 | `updateCheckRequested` | Chromium's About page wants to check for updates. See [Updating your app with Sparkle](updates.md). |
 
 ### Callbacks that run inside Chromium's call
 
 Most callbacks run from the event loop. A few run while Chromium is in the middle of something, and it waits for them to return.
 
-- `popover`, `fullscreen`, `downloadsPrompt`, `quitPrompt` and `navigation` ask a question that Chromium needs answered before it carries on.
+- `popover`, `fullscreen`, `downloadsPrompt`, `quitPrompt`, `navigation`, `contextMenu` and `shortcut` ask a question that Chromium needs answered before it carries on.
 - `quitCommitted` runs before Chromium closes anything for the quit.
 - `profileExtensions` runs while a Profile loads.
 

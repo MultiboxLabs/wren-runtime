@@ -51,7 +51,11 @@ WREN_API WrenResult Wren_GetOffTheRecordProfile(WrenProfile* original,
                                                 WrenProfile** result);
 
 // While the app holds a reference to a persistent or ephemeral Profile,
-// Chromium keeps the Profile loaded.
+// Chromium keeps the Profile loaded. A Profile that Wren_OpenProfile,
+// Wren_CreateProfile or Wren_CreateEphemeralProfile handed over closes once
+// the app has released every reference, unless one of its Browsers is open.
+// Any other Profile Chromium loads, such as the startup Profile before the app
+// opens it, stays loaded until its first Browser opens, as in Chrome.
 WREN_API void Wren_RetainProfile(WrenProfile* profile);
 WREN_API void Wren_ReleaseProfile(WrenProfile* profile);
 
@@ -491,7 +495,7 @@ typedef enum WrenWindowState {
   WREN_WINDOW_STATE_NORMAL = 0,
   WREN_WINDOW_STATE_MINIMIZED = 1,
   // Zoomed, as by the green button or Window > Zoom. Chromium calls it
-  // maximised.
+  // maximised, and on Windows it is a maximised window.
   WREN_WINDOW_STATE_ZOOMED = 2,
 } WrenWindowState;
 
@@ -502,7 +506,8 @@ typedef enum WrenWindowState {
 // WREN_WINDOW_STATE_NORMAL once the Browser has closed.
 WREN_API WrenWindowState Wren_GetRequestedWindowState(WrenBrowser* browser);
 
-// What Chromium asks of a Browser's window (on_window_request, Wren.h).
+// What Chromium asks of a Browser's window (on_window_request,
+// WrenAppDelegate.h).
 typedef enum WrenWindowRequestKind {
   // Move or resize the window to the request's frame.
   WREN_WINDOW_REQUEST_FRAME = 0,
@@ -541,7 +546,10 @@ struct WrenWindowRequest {
 //   example for a switch to one of its tabs, or for Settings opened from an
 //   off-the-record Browser.
 // - Browser-modal dialogs, and the file panels Chromium opens, are sheets of
-//   the view's window. See Wren_HasModalDialog.
+//   the view's window. See Wren_HasModalDialog. On Windows a browser-modal
+//   dialog is a window of Chromium's that the Browser's root owns, and the
+//   view's window owns the root. A file dialog is Windows' own, and the view's
+//   window owns it.
 // - Bubbles hang off the app's views named with Wren_SetAnchor.
 WREN_API void Wren_AttachBrowserToView(WrenBrowser* browser, void* ns_view);
 
@@ -588,6 +596,10 @@ WREN_API bool Wren_HasModalDialog(WrenBrowser* browser);
 // forward:
 //
 // - It is never active, whichever window is key.
+// - It has no keyboard focus. Putting it in the background takes the
+//   keyboard from its tabs that elements show, and gives it to the page of
+//   each such element. A tab in a view of its own loses the keyboard when the
+//   app hides the view.
 // - Chromium's commands in the menus do not reach it. They reach the window's
 //   Browser that is in front.
 // - Its browser-modal dialogs, its pages' dialogs and its bubbles are not

@@ -36,7 +36,7 @@ wren-view {
 
 Attach the Browser to the web view's own view, as above. The web view's window then counts as the Browser's window, and Chromium centres a tab's dialogs, such as an alert or an HTTP sign-in, over the tab's element, inside the web view.
 
-Give the element a size, such as with `display: block`. Until Wren Runtime defines the element, a moment after your page starts, it's an unknown inline element.
+Give the element a size, such as with `display: block`. Wren Runtime defines the element before your page's first script runs.
 
 Your page can learn the IDs from its address, as here, or by [asking your app](messages.md), and your app can tell it when they change.
 
@@ -49,26 +49,13 @@ Your page can learn the IDs from its address, as here, or by [asking your app](m
 
 Wren Runtime keeps the element filled. Your page has nothing to do when DevTools docks or moves, when Chromium replaces a tab's page, or when another side panel opens.
 
-## Switching tabs
+## The keyboard
 
-Keep an element for every tab of the window, and give the background ones the `hidden` attribute. A hidden element keeps its tab's page, so a switch only changes which elements are hidden, and the tab you switch to shows at once, as it last drew. Chromium treats a tab in a hidden element as Chrome treats a background tab: its timers slow, it may be frozen or discarded, its media plays on, and it doesn't take clicks.
+`focus()` on an element gives its page the keyboard, as your app's `tab.focus()` does, with no round trip to your app. With DevTools docked, it's the tab's page that takes it. It does nothing for a tab that ignores input, or before the page has arrived in the element, and it isn't remembered for later. After a switch, call it once your app has told your page that the tab is in its element, which the tab's state says.
 
-`hidden` doesn't take the element out of your layout or change its size, so place and size every element yourself, hidden or not, as a native app sets a tab view's frame. The tab's page is laid out at its element's size, so a tab you switch to never has to lay itself out again. Stack the elements in one place, such as in one grid cell, and keep each at the size its tab has when shown:
+## Switching, resizing and moving
 
-```css
-.pages {
-  display: grid;
-}
-.pages > wren-view {
-  grid-area: 1 / 1;
-}
-```
-
-A split needs no element of its own. Show both tabs' elements side by side, with a divider of your own between them, and keep them at their halves while the split is hidden. A click or a key in the side that isn't active makes it the active tab, as in a native window, and you hear about it as a change.
-
-`tab.focus()` gives the keyboard to the tab inside the web view. Give the newly active tab the keyboard when it becomes active, as Chrome does. A tab that's already in its element has `state().inElement` true, and `focus()` reaches it at once. A tab whose element is new gets its page a moment after your page asks for it. Its `state().inElement` then turns true, and `changed` reports `.inElement`, so give it the keyboard at that change.
-
-You can also change one element's `data-id` to show another tab. That moves the tab's page out of the element and the other tab's in, which costs more. The page you show stays empty until it has drawn, and its canvases stay blank until the page draws to them again, which some pages do only on input. A side panel's element works this way, and keeps the old panel showing until the new one has drawn.
+[Handling a `<wren-view>`](wren-view.md) covers what comes next: switching tabs with `hidden`, resizing an element at once with `waitForPage`, animating its size with a clip, knowing when a page has drawn with `whenDrawn()`, moving an element in your page, pictures of a page with `capture()` and `closePicture`, and what a framework such as React does to an element.
 
 ## The pointer over a view
 
@@ -94,11 +81,10 @@ Your page misses one case. When the pointer leaves the web view straight from th
 - **The tab is still a tab.** Its ID, history, session and changes stay as they were, and so does everything you do to it through its Browser. Your page and the tab's page can't script each other.
 - **Only your own page can show views.** That's the main page of a web view made with `embedsViews`, while it's on one of [your schemes](schemes.md) or a [trusted development server](web-views.md#trusting-a-development-server). Anywhere else, including in a tab or in a frame inside your page, the element shows nothing.
 - **Group and split IDs are text in your page.** `String(group)` turns a `TabGroup` into text, and `TabGroup(text)` turns it back, and splits work the same way.
-- **Your `Content-Security-Policy` must allow it.** Wren Runtime defines the element with a script it adds to your page, and fills it with plugin elements. A policy that forbids inline scripts or `object-src` leaves the element empty.
+- **Your `Content-Security-Policy` must allow plugins.** Wren Runtime defines the element before your page's first script runs, whatever your policy says of inline scripts, and fills it with plugin elements. A policy that forbids `object-src` leaves the element empty.
 
 ## Not available yet
 
-- An open dialog doesn't follow an element that moves without changing size. It catches up at the next resize, or when the window moves.
 - Your page isn't told when a side panel opens, or how wide it wants to be. Your app is told, and can [tell the page](messages.md).
 - An extension's side panel hasn't been tried in an element.
 

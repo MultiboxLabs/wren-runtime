@@ -11,9 +11,9 @@
 //   The app makes one with Wren_CreateContextMenu, at a point in one of its
 //   views.
 // - Chromium's, for a page. Before Chromium shows a page's context menu, Wren
-//   asks the app's on_context_menu (Wren.h), with what the menu is about and
-//   every item Chromium built. The app answers with Chromium's menu, its own,
-//   or none, as for a popover (WrenUI.h).
+//   asks the app's on_context_menu (WrenAppDelegate.h), with what the menu is
+//   about and every item Chromium built. The app answers with Chromium's menu,
+//   its own, or none, as for a popover (WrenUI.h).
 //
 // Wren_ShowContextMenu shows a list of items for either kind, natively. For
 // Chromium's, the list may hold Chromium's items by name (WREN_MENU_ITEM_PAGE,
@@ -25,7 +25,7 @@
 // It reads the items with Wren_ReadContextMenu and their icons with
 // Wren_CopyContextMenuIconPNG, runs the one the user chooses with
 // Wren_RunContextMenuItem, and hears Chromium change an item, or the request
-// close, through WREN_CHANGE_CONTEXT_MENU (Wren.h).
+// close, through WREN_CHANGE_CONTEXT_MENU (WrenChanges.h).
 //
 // One context menu is open at a time, app-wide. Wren_CreateContextMenu, and
 // each new request of Chromium's, closes the one open, the app's or Chromium's.
@@ -46,7 +46,8 @@ extern "C" {
 // WrenMenus.h first, before Wren.h has included this header.
 struct WrenMenuItem;
 
-// WrenContextMenuID and WREN_NO_CONTEXT_MENU are in Wren.h, for WrenChange.
+// WrenContextMenuID and WREN_NO_CONTEXT_MENU are in Wren.h, for WrenChange
+// (WrenChanges.h).
 
 // What the user chose in a menu Wren_ShowContextMenu showed. Strings are valid
 // only during the callback.
@@ -70,12 +71,12 @@ typedef void (*WrenContextMenuCallback)(void* context,
 // from the top left of `view`, and sets `*menu` to its ID. It closes the
 // context menu that is open, the app's or Chromium's.
 //
-// `view` is one of the app's views in a window, an NSView on macOS. It may be
-// a web view's view (Wren_GetWebViewNativeView), a tab's view
-// (Wren_GetTabView), or a view of the app's own. Over a web view's or a tab's
-// view, the menu belongs to the page, as Chrome's page menu does. So the
-// system's own items, such as Services, act on the page. A page's clientX and
-// clientY are the point at 100% zoom.
+// `view` is one of the app's views in a window, an NSView on macOS and an
+// HWND on Windows. It may be a web view's view (Wren_GetWebViewNativeView), a
+// tab's view (Wren_GetTabView), or a view of the app's own. Over a web view's
+// or a tab's view, the menu belongs to the page, as Chrome's page menu does. So
+// the system's own items, such as Services on macOS, act on the page. A page's
+// clientX and clientY are the point at 100% zoom.
 //
 // The menu stays open until it is shown and closes, Wren_CloseContextMenu
 // closes it, another context menu replaces it, or its page goes away.
@@ -105,6 +106,10 @@ WREN_API WrenResult Wren_CreateContextMenu(void* view,
 // - A name that is not in the menu is left out, so a list stays valid when
 //   Chromium leaves an item out.
 //
+// An APP item shows the key of the first entry for its ID in the list of
+// shortcuts beside its label (WrenKeyboard.h). The menu does not listen for
+// the key.
+//
 // Wren leaves out a separator at the start or end of a menu, and the second
 // of two in a row.
 //
@@ -116,7 +121,7 @@ WREN_API WrenResult Wren_CreateContextMenu(void* view,
 // these:
 //
 // - no items, no callback, or an item that breaks a rule above or
-//   WrenMenuItem's, or an unknown kind, key or modifier
+//   WrenMenuItem's, or an unknown kind
 // - submenus nested more than 4 deep, or more than 1,000 items
 // - a ROLE or CHROMIUM item, or a SUBMENU with a role, which belong in the
 //   main menu only
@@ -147,10 +152,10 @@ WREN_API WrenResult Wren_CloseContextMenu(WrenContextMenuID menu);
 // its contextmenu event, so it asks only for a text field, about Wren's
 // editing menu (WrenWebView.h).
 //
-// on_context_menu runs inside Chromium's call, with on_popover's rules
-// (WrenUI.h). Wren_ShowContextMenu and Wren_CreateContextMenu are among the
-// calls it refuses, so the app shows its own menu from the event loop, for
-// example from a dispatched block.
+// on_context_menu runs inside Chromium's call, with the rules
+// WrenAppDelegate.h gives such callbacks. Wren_ShowContextMenu and
+// Wren_CreateContextMenu are among the calls it refuses, so the app shows its
+// own menu from the event loop, for example from a dispatched block.
 //
 // A request the app answers with WREN_POPOVER_APP stays open until it is
 // shown and closes, or the app closes it. Wren withdraws it when Chrome would
@@ -367,9 +372,9 @@ typedef struct WrenContextMenuItem {
   bool checked;
   // Chromium hides it, and may show it while the menu is open.
   bool hidden;
-  // A key, as WrenMenuItem.key names it, with WrenMenuModifier bits, or NULL
-  // for none. A context menu shows a key beside its label but does not listen
-  // for it.
+  // A key, as WrenShortcut.key names it, with WrenShortcutModifier bits, or
+  // NULL for none (WrenKeyboard.h). A context menu shows a key beside its
+  // label but does not listen for it.
   const char* key;
   uint32_t modifiers;
   // It has an icon, such as an extension's. See Wren_CopyContextMenuIconPNG.

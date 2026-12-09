@@ -99,6 +99,7 @@ A request you take stays open until you close it with `Wren_ClosePopover`, or un
 | Saving or updating an address | After a form | The address data (`Wren_GetAddressState`, `Wren_AnswerAddressPrompt`) |
 | Saving a card on this Mac | After a payment form | The card's network and last digits, never its number (`Wren_GetCardState`, `Wren_CopyPopoverText`, `Wren_SaveCard`) |
 | Permission prompt | A page asks for a permission | The permission data (`Wren_GetPermissionPromptState`, `Wren_CopyPopoverText`, `Wren_AnswerPermissionPrompt`). Most apps let Chromium show these. |
+| QR code | Someone chooses Create QR Code for this Page or for this Image in a page's menu | The address to encode (`WrenPopoverRequest.url`), and Chrome's picture of its code (`Wren_CopyQRCodePNG`). Chrome's bubble lets the address be edited, which draws the code again, and copies or downloads the picture. |
 | Toast, such as "Link copied" | Chromium shows one, such as after copying a link or adding to the reading list | The toast data (`WrenPopoverRequest.toast`, `Wren_GetToastState`, `Wren_PressToastButton`). Chromium closes it when its own would go. Chromium's opens from the "toast" anchor. Your own toasts from `Wren_ShowToast` come the same way. |
 
 Every popover's text is Chrome's own, in `WrenUnstableUI.h`, which can change in any release. Everything in this table is in the stable API. See [Compatibility](compatibility.md).

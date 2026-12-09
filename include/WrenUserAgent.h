@@ -5,7 +5,7 @@
 // Wren: the user agent pages see, by site and by tab (C API). Wren.h includes
 // this header. Wren.h also explains threads and handles.
 //
-// A WrenUserAgent (Wren.h) is the User-Agent header, navigator.userAgent and
+// A WrenUserAgent, below, is the User-Agent header, navigator.userAgent and
 // the client hints. Wren chooses one at the start of each load of a page's
 // top frame, from the first of these that applies:
 //
@@ -38,6 +38,51 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+// Which client hints a WrenUserAgent sends: the Sec-CH-UA request headers and
+// navigator.userAgentData.
+typedef enum WrenClientHints {
+  // The hints of the app's default (WrenStartup.user_agent), or Chromium's.
+  WREN_CLIENT_HINTS_DEFAULT = 0,
+  // None. Requests carry no Sec-CH-UA headers, and navigator.userAgentData
+  // lists no brands. Safari sends neither.
+  WREN_CLIENT_HINTS_NONE = 1,
+  // The brands and fields of the WrenUserAgent.
+  WREN_CLIENT_HINTS_CUSTOM = 2,
+} WrenClientHints;
+
+// A brand the client hints list, such as "Chromium" at "157.0.8103.51".
+typedef struct WrenUserAgentBrand {
+  const char* brand;
+  // The full version. Sec-CH-UA sends the part before the first ".".
+  const char* version;
+} WrenUserAgentBrand;
+
+// The user agent pages see: the User-Agent header, navigator.userAgent and
+// the client hints. WrenUserAgent.h says which pages get which one. Every
+// string is printable ASCII. A value that breaks these rules is refused.
+struct WrenUserAgent {
+  // Required. 1 to 1,024 characters, with no space at either end.
+  const char* user_agent;
+  // A value outside WrenClientHints is refused.
+  WrenClientHints client_hints;
+  // The rest are for WREN_CLIENT_HINTS_CUSTOM only, and are ignored
+  // otherwise. 1 to 8 brands. A brand and its version are each 1 to 64
+  // characters, without " or \. Chromium lists its own product last, and
+  // the hints report the last brand's version as the full version.
+  const WrenUserAgentBrand* brands;
+  size_t brand_count;
+  // Optional. Each is up to 64 characters, without " or \. NULL sends an
+  // empty value.
+  const char* platform;          // e.g. "macOS"
+  const char* platform_version;  // e.g. "26.1.0"
+  const char* architecture;      // e.g. "arm"
+  const char* bitness;           // e.g. "64"
+  const char* model;
+  // Sec-CH-UA-Mobile, and the form factor the hints report: "Mobile" if true,
+  // "Desktop" if false.
+  bool mobile;
+};
 
 // The user agent of a site's pages.
 typedef struct WrenUserAgentRule {

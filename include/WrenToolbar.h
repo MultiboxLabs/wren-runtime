@@ -74,8 +74,8 @@ extern "C" {
 //
 // An unknown name gives WREN_ERROR_INVALID_ARGUMENT.
 
-// Names `ns_view` as the Browser's `anchor`. `ns_view` is an NSView, and Wren
-// holds it weakly. NULL forgets the anchor.
+// Names `ns_view` as the Browser's `anchor`. `ns_view` is an NSView on macOS
+// and an HWND on Windows, and Wren holds it weakly. NULL forgets the anchor.
 //
 // An anchor is one thing at a time. A view replaces an element named with
 // Wren_SetAnchorElement, and an element replaces a view.

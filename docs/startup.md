@@ -44,6 +44,8 @@ With `.system`, give a `keychainName`, and keep it for the life of your product.
 
 Use `.mock` while you develop. An ad hoc signature changes with every build, so with `.system` macOS would ask for Keychain access after each one. Data saved with one kind of key can't be read with the other, so give development builds a data folder of their own. The native sample uses `WrenSample` for signed builds and `WrenSample Development` for the rest.
 
+On Windows both kinds use Chromium's own key, which Windows protects for the person signed in, kept in the data folder's `Local State`. `keychainName` isn't used there, though `.system` still needs one.
+
 ## The main menu
 
 Your app has a working main menu from the first launch, with Quit, Copy, Paste and the rest. `menu` chooses which one.
@@ -52,6 +54,8 @@ Your app has a working main menu from the first launch, with Quit, Copy, Paste a
 - **`.chromium`** is Chrome's own main menu, without the lists Chrome fills in as it runs, such as bookmarks, history and Profiles. Its commands act on the Browser in the key window. Find opens Chromium's find bar, and Open File, Save Page and Print run Chromium's own commands. Commands that need UI Wren Runtime doesn't have, such as Name Window, are turned off.
 
 In both, ⌘Q warns before quitting while Chrome's Warn Before Quitting setting is on, and pages and downloads in progress can stop the quit.
+
+Windows has no menu bar, so Wren Runtime installs no main menu there, and no item's key does anything.
 
 Most browsers replace the menu once they're running. From `ready` on, you can describe your own menu [as data](menus.md#the-main-menu) with `WrenApp.setMainMenu`, with Chrome's commands among your own items. You can also build an `NSMenu` yourself, and an item copied from Chrome's menu keeps working in it.
 
@@ -70,7 +74,7 @@ Settings, the New Tab page, `chrome://` pages, toasts, dialogs and prompts are s
 | `helpURL` | What "Get help" opens in Settings › About. Without it, the row is hidden. |
 | `appVersion` | The version line in Settings › About, such as "Version 1.2.0 (Official Build, Chromium 157.0.8103.39)" |
 
-Each is optional, and Chromium's own stays for any you leave out. `Wren.h` gives the exact rules for each field, beside `WrenStartup`.
+Each is optional, and Chromium's own stays for any you leave out. `WrenStartup.h` gives the exact rules for each field, beside `WrenStartup`.
 
 A few places keep Chromium's name or artwork, such as some error-page text, icons built into Chromium, and languages that change the form of a name. [This release](this-release.md) lists them.
 
@@ -90,7 +94,7 @@ Chromium's sandboxes and site isolation work exactly as they do in Chrome.
 
 Chrome turns on some security features because it's Google's build, and a build of Chromium leaves them off. Your app gets them as follows.
 
-- **Certificate Transparency is enforced,** as in Chrome. A site whose certificate comes from a public certificate authority must show it was publicly logged, or the page fails with `ERR_CERTIFICATE_TRANSPARENCY_REQUIRED`. Chromium keeps its list of logs current through its component updater. To turn it off, pass `--disable-features=CertificateTransparencyAskBeforeEnabling` in `developmentSwitches`.
+- **Certificate Transparency is enforced,** as in Chrome. A site whose certificate comes from a public certificate authority must show it was publicly logged, or the page fails with `ERR_CERTIFICATE_TRANSPARENCY_REQUIRED`. Chromium keeps its list of logs current through its component updater. To turn it off, pass `--disable-features=CertificateTransparencyAskBeforeEnabling` in `chromiumSwitches`.
 - **`channel`** says which of Chrome's channels your app is on: `.stable`, `.beta`, `.dev` or `.canary`. The default, `.unknown`, is what a build of Chromium reports, and Chromium treats it as a developer's build. Every extension then gets the APIs Chrome keeps to its dev and canary channels, such as the `processes` permission. A shipped app usually sets `.stable`, so extensions see what they would in Chrome.
 - **`googleAPIKey`** is your app's own key for Google's services. Safe Browsing's lists of dangerous sites download only with one, so without a key Safe Browsing has nothing to check pages against. Wren Runtime ships no key, because Google's terms don't let one be shared. Get a key for the Safe Browsing API from Google. Its terms say which uses need an agreement with Google. Chromium also sends the key to its other Google services. Some of Chrome's Safe Browsing protections, such as real-time checks, stay off in a build of Chromium even with a key.
 
@@ -99,7 +103,7 @@ Chrome turns on some security features because it's Google's build, and a build 
 - **`schemes`** lists URL schemes your app serves itself, such as `app://`. They go here because Chromium fixes its list of schemes as it starts. See [Your own URL schemes](schemes.md).
 - **`extensions`** lists extensions your app ships, as `.crx` files. If Wren Runtime can't read one, the app doesn't start. The settings for Manifest V2 extensions and native messaging hosts are here too. See [Extensions your app ships](extensions.md).
 - **`userAgent`** is the user agent every page, worker and request sends unless a site rule or a tab's setting chooses another. It goes here because Chromium's processes read it as they start. See [The user agent pages see](windows-and-tabs.md#the-user-agent-pages-see).
-- **`developmentSwitches`** passes extra Chromium command-line switches while you develop, such as `--remote-debugging-pipe`. Wren Runtime refuses a switch that would override something `Startup` decides, such as the data folder or `--user-agent`.
+- **`chromiumSwitches`** passes extra Chromium command-line switches, such as `--remote-debugging-pipe` while you develop. Wren Runtime refuses a switch that would override something `Startup` decides, such as the data folder or `--user-agent`. Chromium's switches aren't part of Wren Runtime's API, so any of them may change or go with a new Chromium.
 
 ## An app without a Dock icon
 
@@ -116,9 +120,11 @@ delegate.ready = {
 
 `WrenApp.defaultBrowserState` asks macOS whether your app is the default browser. `WrenApp.setAsDefaultBrowser` asks macOS to make it so, which shows macOS's own prompt, as Chrome's Settings do. Both answer in a completion.
 
+On Windows only Windows' Settings can make an app the default browser. `setAsDefaultBrowser` opens Settings at your app's page, as Chrome does. Settings doesn't say when someone closes it without a change, so the completion gets its answer once they've chosen for both `http` and `https`, when they come back to your app, or after two minutes, whichever comes first.
+
 macOS offers your app as a browser only if its `Info.plist` claims `http`, `https` and `public.html`. List them in the manifest's `urlSchemes` and `documentTypes`, and `wren bundle` adds them. See [The `wren` command](wren-cli.md#the-manifest). The links macOS then sends your app arrive in `openURLs`.
 
-Each request to open URLs says where it came from, so your app can tell a link clicked in Mail from a file opened in Finder or a page handed off from an iPhone. `source` is `.app` with the sending app's `appID`, `appName` and `appPath`, `.handoff`, or `.unknown`. A helper inside an app reports the app around it. A command such as `open` in Terminal has quit by the time your app asks, so its requests are `.unknown`, as are calls your app makes itself. Only macOS says where a request came from, so on other platforms every request will be `.unknown`.
+Each request to open URLs says where it came from, so your app can tell a link clicked in Mail from a file opened in Finder or a page handed off from an iPhone. `source` is `.app` with the sending app's `appID`, `appName` and `appPath`, `.handoff`, or `.unknown`. A helper inside an app reports the app around it. A command such as `open` in Terminal has quit by the time your app asks, so its requests are `.unknown`, as are calls your app makes itself. Only macOS says where a request came from. On Windows a request is a second launch of your app with the URLs, which hands them to the copy that's running, and its source is always `.unknown`.
 
 ```swift
 appDelegate.openURLs = { request in
@@ -128,7 +134,7 @@ appDelegate.openURLs = { request in
 }
 ```
 
-After your first ask, Wren Runtime checks again each time your app becomes active, and reports a different answer as a `.defaultBrowser` change. So you hear about it when someone picks another browser in System Settings. `canSet` is false where policy turns the setting off.
+After your first ask, Wren Runtime checks again each time your app becomes active, and reports a different answer as a `.defaultBrowser` change. So you hear about it when someone picks another browser in System Settings, or in Windows' Settings. `canSet` is false where policy turns the setting off.
 
 ## Checking versions
 

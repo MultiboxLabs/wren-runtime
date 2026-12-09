@@ -2,20 +2,20 @@
 
 Your app's menus are a list of items. You give Wren Runtime the list, it shows a native menu, and it tells you which of your items was chosen. Chrome's own commands and the system's standard items can sit among yours, and work as they do in Chrome. Because a menu is only data, a browser drawn in HTML can describe its menus in the page, and the host just passes them on.
 
-This page covers the main menu, the Dock menu, the warning before quitting, context menus, and copying and pasting from your own commands. The code is in Swift and Rust. The [table at the end](#the-names-in-swift-rust-and-c) gives each name in C.
+This page covers the main menu, the Dock menu, the warning before quitting, context menus, running Chrome's commands from your own UI, and copying and pasting from your own commands. The code is in Swift and Rust. The [table at the end](#the-names-in-swift-rust-and-c) gives each name in C.
 
 ## Items
 
 | Item | Swift | Rust | What it is |
 | --- | --- | --- | --- |
-| Your own | `.item(id:label:enabled:checked:hidden:key:)` | `MenuItem::Item` | One of your commands, reported by its `id` when chosen |
+| Your own | `.item(id:label:enabled:checked:)` | `MenuItem::Item` | One of your commands, reported by its `id` when chosen |
 | A separator | `.separator` | `MenuItem::Separator` | A line between groups of items |
 | A submenu | `.submenu(label:role:items:)` | `MenuItem::Submenu` | A menu inside a menu, up to four deep |
-| The system's | `.role(_:label:key:enabled:)` | `MenuItem::Role` | A standard item, such as Copy, Minimize or Quit. Main menu only. |
-| Chromium's | `.chromium(_:label:key:enabled:)` | `MenuItem::Chromium` | A command from Chrome's own menu. Main menu only. |
+| The system's | `.role(_:label:enabled:)` | `MenuItem::Role` | A standard item, such as Copy, Minimize or Quit. Main menu only. |
+| Chromium's | `.chromium(_:label:enabled:)` | `MenuItem::Chromium` | A command from Chrome's own menu. Main menu only. |
 | A page's | `.page(name:label:enabled:)` | `MenuItem::Page` | One of Chromium's items in a page's context menu, by name. [A page's menu](#a-pages-menu) only. |
 
-An item's `key` is written the way a page's `KeyboardEvent.key` names it, with modifiers. That's one character, such as `"t"`, `"["` or `"+"`, or a key's name, such as `"Enter"`, `"ArrowLeft"` or `"F5"`. An upper-case letter means the letter with Shift. The modifier `.primary` is ⌘ on a Mac, and Control elsewhere. IDs must be unique within a menu, and labels show exactly as you give them.
+IDs must be unique within a menu, and labels show exactly as you give them. An item has no key of its own. It shows the key your [shortcut list](keyboard.md#keys-in-the-menus) gives its ID or command, and the system's items show their usual keys.
 
 ## The main menu
 
@@ -28,7 +28,7 @@ try WrenApp.setMainMenu([
         .role(.quit),
     ]),
     .submenu(label: "File", items: [
-        .item(id: "new-window", label: "New Window", key: MenuKey("n")),
+        .item(id: "new-window", label: "New Window"),
         .chromium(.newTab),
         .chromium(.closeTab),
         .chromium(.reopenClosedTab),
@@ -65,12 +65,13 @@ mt.set_main_menu(&[
 // Chosen items reach App::menu_command.
 ```
 
-- **Your items** reach `menuCommand` with their ID, and the Browser in the key window if there is one. `WrenApp.updateMainMenuItem` changes one in place, with a new label, key, or enabled, checked or hidden state. A hidden item doesn't show, but its key still works, which gives a command a second key.
+- **Your items** reach `menuCommand` with their ID when clicked, and the Browser in the key window if there is one. `WrenApp.updateMainMenuItem` changes one in place, with a new label, or enabled or checked state.
 - **The system's items** do what the system does for them. Copy copies from whatever has the keyboard, a page or your own text field, and Quit quits. A submenu with the role `.services`, `.window` or `.help` is the system's own, so the system fills in Services, lists your windows in Window, and adds its search field to Help.
-- **Chromium's items** are the commands of Chrome's own menu, for the Browser in the key window. Wren Runtime turns them on when Chrome would, and off when no Browser is in the key window. Find, Find Next and Find Previous open Chromium's find bar or yours. Commands that need UI Wren Runtime doesn't have, such as Name Window, aren't offered, and nor are commands that would open a Browser you didn't ask for, such as New Window.
-- **Labels and keys** of the system's and Chromium's items are Chrome's own, in the person's language, unless you give your own.
-- **Keys work while a page has focus,** because keys a page doesn't use go on to the menu. Give each key to one item, because AppKit takes it away from the second item that has it.
-- **Chrome's other keys work in tabs** as in Chrome, whatever menu you set. ⌘← and ⌘→ go back and forward when the page doesn't use them, and in a text field they move the cursor. You don't need items for them.
+- **Chromium's items** are Chromium's commands, for the Browser in the key window. Most take Chrome's own label when you give none. The commands no menu of Chrome's labels, such as Select Tab 1 or Close Find, need your label, and the menu is refused without one. Wren Runtime turns them on when Chrome would, and off when no Browser is in the key window. Find, Find Next and Find Previous open Chromium's find bar or yours. Commands that need UI Wren Runtime doesn't have, such as Name Window, aren't offered, and nor are commands that would open a Browser you didn't ask for, such as New Window.
+- **Labels** of the system's and Chromium's items are Chrome's own, in the person's language, unless you give your own.
+- **Keys come from your shortcut list.** An item shows the key of the list's first entry for its ID or command, and pressing it runs the entry, in a page or in your own views. The default list gives Chromium's items Chrome's keys, so ⌘R shows beside Reload. [Keys in the menus](keyboard.md#keys-in-the-menus) has the rest.
+
+Windows has no menu bar, so there Wren Runtime keeps your main menu but shows nothing. Your shortcut list runs without it.
 
 `setMainMenu` replaces the menu Wren Runtime installed at launch. After it, don't change `NSApp.mainMenu` yourself. If you'd rather build an `NSMenu` yourself, you still can, as long as you don't call `setMainMenu`. If a menu is open when you set a new one, the change waits until it closes.
 
@@ -86,12 +87,16 @@ try WrenApp.setDockMenu([
 ```
 
 - **Chosen items reach `menuCommand`** with their ID, as the main menu's do, so an item can share an ID with a main menu item to share its command. Wren Runtime doesn't activate your app, so an item that shows a window calls `NSApp.activate()` itself.
-- **Only plain items and separators,** which is also what a taskbar's Jump List can show on Windows. A submenu, a system or Chromium item, a key, or a disabled, checked or hidden item throws `.invalidArgument`, and the menu stays as it was.
+- **Only plain items and separators.** A submenu, a system or Chromium item, or a disabled or checked item throws `.invalidArgument`, and the menu stays as it was.
 - **An empty list clears it.** Without one, the Dock shows only the system's items. Chrome's own Dock items would open Browsers you never asked for, so Wren Runtime leaves them out.
+
+On Windows the same menu is the Jump List of your app's taskbar button, with each item a task and each separator a separator. Choosing a task launches your app again, and that launch hands the item to the copy that's running, so `menuCommand` runs there. Windows keeps the list after your app quits. A task chosen then starts your app, and `menuCommand` runs with the item's ID after `ready`. An empty list deletes it.
 
 ## Asking before quitting
 
 Chrome's Warn Before Quitting setting is on unless someone or a policy turned it off. While it's on, pressing ⌘Q warns before quitting, as in Chrome. Choosing Quit from the menu, the Dock's Quit, logging out, and `WrenApp.quit()` never warn. A page's `beforeunload`, or downloads in progress, can still stop the quit after the warning.
+
+Chrome on Windows has no Warn Before Quitting. There the setting reads off, `setQuitWarning` throws `.notAllowed`, and `quitPrompt` never runs.
 
 The warning is Chromium's "Hold ⌘Q to Quit" unless you show your own. To show yours, answer `quitPrompt` with `.app`, ask in your own way, then answer the prompt. `.none` quits without a warning, and `.chromium`, or no `quitPrompt` at all, keeps Chromium's. Like `popover`, it runs inside Chromium's call, so ask afterwards:
 
@@ -140,7 +145,7 @@ try menu.show([
         .item(id: "group:\($0.id)", label: $0.title)
     }),
     .separator,
-    .item(id: "close", label: "Close Tab", key: MenuKey("w")),
+    .item(id: "close", label: "Close Tab"),
 ]) { choice in
     // choice.appItem is "pin", "group:" and an ID, "close", or nil.
 }
@@ -156,14 +161,7 @@ menu.show(
             groups.iter().map(|g| MenuItem::item(format!("group:{}", g.id), &g.title)).collect(),
         ),
         MenuItem::Separator,
-        MenuItem::Item {
-            id: "close".into(),
-            label: "Close Tab".into(),
-            enabled: true,
-            checked: false,
-            hidden: false,
-            key: Some(MenuKey::new("w", MenuModifiers::PRIMARY)),
-        },
+        MenuItem::item("close", "Close Tab"),
     ],
     |choice| {
         // choice.app_item is "pin", "group:" and an ID, "close", or None.
@@ -175,7 +173,7 @@ menu.show(
 
 `show` returns at once, and the menu opens from the event loop. The closure runs once, after the menu has closed. Nothing is chosen if the menu was dismissed, you closed it with `close()`, another context menu replaced it, its web view ended, or its tab closed. One context menu is open at a time, so making a new one closes the one before.
 
-A context menu shows keys beside the labels as a hint, but doesn't listen for them.
+A context menu shows your shortcut list's key beside an item as a hint, but doesn't listen for it.
 
 A web view's page can't call Wren Runtime itself, so it sends its items and the point to your app as a [message](messages.md). Your handler shows the menu and answers with the choice, which the page awaits. That's a few lines on each side.
 
@@ -282,11 +280,57 @@ fn changed(&self, _mt: MainThread, changes: &[Change]) {
 
 Running an item works as a click on it in Chromium's menu: Chromium hears its menu close first, then runs the item. `run` refuses an item that is off or hidden, and a request you've shown with `show`. A menu you made yourself has none of Chromium's items, so `run`, `read` and `iconPNG` refuse it. Icons are PNGs at 2x, to draw at 16 points.
 
+## Running Chromium's commands from your own UI
+
+Your toolbar's buttons and your own menus can run the same commands as Chrome's, such as Back, Reload or Find, on the Browser you choose. Each runs as it does from Chrome's menu, so you don't have to rebuild what a command does. You can also ask whether a command is enabled, to grey a button as Chrome does.
+
+Reading any command of a Browser starts a `.chromiumCommands` change for that Browser whenever one of its commands turns on or off. The change doesn't say which command, so read again the ones you show.
+
+```swift
+func updateBackButton(_ button: NSButton, for browser: Browser) {
+    button.isEnabled = browser.isChromiumCommandEnabled(.back)
+}
+
+// In your app delegate's `changed`:
+for change in changes where change.kind == .chromiumCommands {
+    if let browser = change.browser {
+        updateBackButton(backButton, for: browser)
+    }
+}
+
+// When the button is clicked:
+try? browser.runChromiumCommand(.back)
+```
+
+```rust
+fn update_back_button(button: &mut ToolbarButton, browser: &Browser) {
+    button.enabled = browser.is_chromium_command_enabled(ChromiumCommand::Back);
+}
+
+// In your app's `changed`:
+for change in changes {
+    if change.kind == ChangeKind::ChromiumCommands {
+        if let Some(browser) = &change.browser {
+            update_back_button(&mut back_button, browser);
+        }
+    }
+}
+
+// When the button is clicked:
+let _ = browser.run_chromium_command(ChromiumCommand::Back);
+```
+
+The commands cover Chrome's menus and more: the page's Print…, Save Page As…, Copy Link, Translate…, Create QR Code and passwords, Select Tab 1 to 8 and Select Last Tab, moving the active tab, the tab group commands, Settings, Password Manager and Inspect Devices, and Close Find, which ends a find without stopping a load as Chrome's Escape would. Page Passwords is on only while Chrome would show its key icon, when the page has passwords to save or show.
+
+A command runs at once, and a popover it opens asks you first as one your app opened, so Find's request says your app asked for it. Running a command that's off fails with `notAllowed`, and so does running one while Chromium is asking you about a popover. Wren Runtime turns commands off as Chrome does, and also while a browser-modal dialog is open over the Browser. Unlike the main menu, it doesn't turn them off while an app-modal alert is up, because nothing in your UI can be clicked then.
+
 ## Copying and pasting from your own commands
 
 Commands of your own that copy or paste, such as Copy Page Address or Paste and Go, can use Chromium's clipboard, as Chrome's own commands do. So they need no platform code, and a browser drawn in HTML can do it all in its host's shared code. The system's Cut, Copy and Paste items still act on whatever has focus.
 
 Writing replaces what the clipboard held. Give text, a URL with its title, or both. A URL on its own is also written as text, so pasting into a plain text field gives the address. Set `offTheRecord` for a copy from an incognito window, as Chromium does for a copy from an incognito page. That keeps the copy out of clipboard history and off other devices, and macOS clears it from the clipboard after 5 minutes. Set `concealed` for a password.
+
+Windows' clipboard has no place for a URL's title, so Chromium writes none there and reads none. It keeps a concealed copy out of clipboard history and off other devices, as it does an off-the-record one, and a read never says a copy is concealed.
 
 ```swift
 func copyAddress(of tab: BrowserTab, in browser: Browser) throws {
@@ -337,7 +381,6 @@ Wren Runtime reads and writes text and URLs only. HTML, rich text, images and fi
 | Swift | Rust | C |
 | --- | --- | --- |
 | `MenuItem` | `MenuItem` | `WrenMenuItem` |
-| `MenuKey`, `.primary` | `MenuKey`, `MenuModifiers::PRIMARY` | `WrenMenuItem.key` |
 | `WrenApp.setMainMenu` | `MainThread::set_main_menu` | `Wren_SetMainMenu` |
 | `WrenApp.updateMainMenuItem` | `MainThread::update_main_menu_item` | `Wren_UpdateMainMenuItem` |
 | `AppDelegate.menuCommand` | `App::menu_command` | `on_menu_command` |
@@ -356,3 +399,6 @@ Wren Runtime reads and writes text and URLs only. HTML, rich text, images and fi
 | `ContextMenuItemName` | `context_menu_item` | `WREN_CONTEXT_MENU_ITEM_*` |
 | `WrenApp.writeClipboard`, `ClipboardData` | `MainThread::write_clipboard`, `ClipboardData` | `Wren_WriteClipboard`, `WrenClipboardData` |
 | `WrenApp.readClipboard` | `MainThread::read_clipboard` | `Wren_ReadClipboard` |
+| `Browser.runChromiumCommand`, `ChromiumCommand` | `Browser::run_chromium_command`, `ChromiumCommand` | `Wren_RunChromiumCommand`, `WrenChromiumCommand` |
+| `Browser.isChromiumCommandEnabled` | `Browser::is_chromium_command_enabled` | `Wren_IsChromiumCommandEnabled` |
+| `.chromiumCommands` | `ChangeKind::ChromiumCommands` | `WREN_CHANGE_CHROMIUM_COMMANDS` |

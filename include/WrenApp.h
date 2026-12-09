@@ -2,8 +2,8 @@
 // Use of this source code requires permission from Multibox Labs; see the
 // LICENSE file.
 
-// Wren: the app's life after startup, and its place in macOS (C API). Wren.h
-// includes this header. Wren.h also explains threads and handles.
+// Wren: the app's life after startup, and its place in the system (C API).
+// Wren.h includes this header. Wren.h also explains threads and handles.
 //
 // This header has quitting, with Warn Before Quitting and the app's own
 // warning, relaunching and the app's updates, and being the default browser.
@@ -34,6 +34,10 @@ WREN_API void Wren_Quit(void);
 // warns before quitting (on_quit_prompt). It is on unless the user or policy
 // turned it off. Chrome's menu item and chrome://settings change it too, and
 // WREN_CHANGE_QUIT_WARNING reports every change.
+//
+// Windows has no Warn Before Quitting. There it reads off and not managed,
+// Wren_SetQuitWarning returns WREN_ERROR_NOT_ALLOWED, and on_quit_prompt never
+// runs.
 typedef struct WrenQuitWarningState {
   // ⌘Q warns before quitting.
   bool on;
@@ -152,15 +156,18 @@ WREN_API WrenResult Wren_LeaveRelaunchToApp(void);
 
 // --- The default browser ----------------------------------------------------
 //
-// Whether the app is the browser macOS opens web links with, and asking the
-// user to make it so, as Chrome's Settings do. The app is the default browser
-// when it opens http links. For macOS to offer it, its Info.plist declares the
-// http and https schemes and the HTML type (`wren bundle`'s `urlSchemes` and
-// `documentTypes`).
+// Whether the app is the browser the system opens web links with, and asking
+// the user to make it so, as Chrome's Settings do. The app is the default
+// browser when it opens http links. For macOS to offer it, its Info.plist
+// declares the http and https schemes and the HTML type (`wren bundle`'s
+// `urlSchemes` and `documentTypes`). On Windows only Windows' Settings can
+// make an app the default browser, and the user chooses there for http and
+// https.
 
 typedef enum WrenDefaultBrowser {
-  // macOS did not say, or the app has no bundle ID.
+  // The system did not say, or on macOS the app has no bundle ID.
   WREN_DEFAULT_BROWSER_UNKNOWN = 0,
+
   WREN_DEFAULT_BROWSER_NO = 1,
   WREN_DEFAULT_BROWSER_YES = 2,
 } WrenDefaultBrowser;
@@ -179,16 +186,17 @@ typedef void (*WrenDefaultBrowserCallback)(void* context,
                                            const WrenDefaultBrowserState* state,
                                            WrenResult result);
 
-// Asks macOS whether the app is the default browser, off the main thread, and
-// gives the answer to `callback` from the event loop. The call returns at once.
-// `callback` is required. It is not called before on_ready, or once the app
-// quits.
+// Asks the system whether the app is the default browser, off the main thread,
+// and gives the answer to `callback` from the event loop. The call returns at
+// once. `callback` is required. It is not called before on_ready, or once the
+// app quits.
 //
 // From the first call, or the first Wren_SetAsDefaultBrowser, Wren asks again
 // each time the app becomes active, and reports WREN_CHANGE_DEFAULT_BROWSER
 // whenever an answer differs from the one before. Someone who changes the
-// default browser in System Settings leaves the app to do so. A change made
-// while the app stays active is seen the next time it becomes active.
+// default browser in System Settings, or in Windows' Settings, leaves the app
+// to do so. A change made while the app stays active is seen the next time it
+// becomes active.
 WREN_API void Wren_GetDefaultBrowserState(WrenDefaultBrowserCallback callback,
                                           void* context);
 
@@ -203,6 +211,12 @@ WREN_API void Wren_GetDefaultBrowserState(WrenDefaultBrowserCallback callback,
 //   the open prompt's answer.
 // - The app's windows stay where they are. macOS's prompt comes in front.
 //
+// On Windows, Wren opens Windows' Settings at the app's page, as Chrome does,
+// and Settings comes in front. Settings says nothing when the user closes it
+// unchanged. So `callback` gets the answer once the user has chosen for both
+// http and https, once the app next becomes active, or after two minutes,
+// whichever comes first.
+//
 // `callback` gets WREN_ERROR_NOT_ALLOWED where the DefaultBrowserSettingEnabled
 // policy is off, or for a call made inside a callback that runs inside
 // Chromium's call.
@@ -211,9 +225,10 @@ WREN_API void Wren_SetAsDefaultBrowser(WrenDefaultBrowserCallback callback,
 
 // --- Requests to open URLs --------------------------------------------------
 //
-// What on_open_urls gets (Wren.h): the URLs, and where the request came from
-// when the system says. Only macOS says. On a platform that cannot tell, every
-// request is WREN_OPEN_URLS_SOURCE_UNKNOWN, with no app.
+// What on_open_urls gets (WrenAppDelegate.h): the URLs, and where the request
+// came from when the system says. Only macOS says. On a platform that cannot
+// tell, every request is WREN_OPEN_URLS_SOURCE_UNKNOWN, with no app. On Windows
+// a request is a second launch's URLs, and nothing names its sender.
 
 // Where a request to open URLs came from.
 typedef enum WrenOpenURLsSource {
