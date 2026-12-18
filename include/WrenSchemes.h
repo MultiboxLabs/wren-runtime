@@ -71,11 +71,12 @@ struct WrenScheme {
 
 // One request for a URL on a declared scheme.
 //
-// The app must answer each request exactly once, with Wren_RespondWithData,
-// Wren_RespondWithFile or Wren_FailSchemeRequest. It may answer inside the
-// handler or later. The request is valid from the handler's call until it is
-// answered. While a request has no answer, its page keeps loading. Requests
-// that still have no answer when the app quits are dropped.
+// The app must answer each request exactly once, with
+// Wren_RespondSchemeRequestData, Wren_RespondSchemeRequestFile or
+// Wren_FailSchemeRequest. It may answer inside the handler or later. The
+// request is valid from the handler's call until it is answered. While a
+// request has no answer, its page keeps loading. Requests that still have no
+// answer when the app quits are dropped.
 typedef struct WrenSchemeRequest WrenSchemeRequest;
 
 // Runs on the main thread, from the event loop, once for each request. A
@@ -155,12 +156,13 @@ typedef struct WrenSchemeHeader {
 //
 // Returns WREN_ERROR_INVALID_ARGUMENT for a status out of range or a header
 // that is not valid in HTTP. The request then still needs an answer.
-WREN_API WrenResult Wren_RespondWithData(WrenSchemeRequest* request,
-                                         int status,
-                                         const WrenSchemeHeader* headers,
-                                         size_t header_count,
-                                         const void* body,
-                                         size_t body_size);
+WREN_API WrenResult
+Wren_RespondSchemeRequestData(WrenSchemeRequest* request,
+                              int status,
+                              const WrenSchemeHeader* headers,
+                              size_t header_count,
+                              const void* body,
+                              size_t body_size);
 
 // Answers with the file at `path`, which must be absolute.
 //
@@ -176,10 +178,11 @@ WREN_API WrenResult Wren_RespondWithData(WrenSchemeRequest* request,
 // Returns WREN_ERROR_INVALID_ARGUMENT for a path that is not absolute or has a
 // ".." component, or for a header that is not valid in HTTP. The request then
 // still needs an answer.
-WREN_API WrenResult Wren_RespondWithFile(WrenSchemeRequest* request,
-                                         const char* path,
-                                         const WrenSchemeHeader* headers,
-                                         size_t header_count);
+WREN_API WrenResult
+Wren_RespondSchemeRequestFile(WrenSchemeRequest* request,
+                              const char* path,
+                              const WrenSchemeHeader* headers,
+                              size_t header_count);
 
 typedef enum WrenSchemeFailure {
   // Chromium's ERR_FAILED. A page load shows Chromium's error page.

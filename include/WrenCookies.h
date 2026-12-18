@@ -174,7 +174,7 @@ typedef void (*WrenDeleteCookiesCallback)(void* context,
 // NULL filter. Wren reads the matches, then deletes each. A cookie a site
 // changes between the two stays, and is not counted. Wren writes the store to
 // disk before it answers. `callback` gets the count from the event loop.
-// Wren_ClearBrowsingData (WrenBrowser.h) deletes cookies with the rest of the
+// Wren_ClearBrowsingData (WrenProfile.h) deletes cookies with the rest of the
 // sites' data, over a period.
 //
 // `callback` gets one of these errors without anything being deleted:
@@ -235,11 +235,14 @@ typedef void (*WrenCookieChangesCallback)(void* context,
 // network service restarts, changes made meanwhile are not reported, as in
 // Chrome's chrome.cookies.onChanged.
 //
-// Returns WREN_NO_COOKIE_WATCH, and never calls `callback`, for no Profile or
-// no callback, once the Profile has closed, and inside on_popover.
-WREN_API WrenCookieWatchID Wren_WatchCookies(WrenProfile* profile,
-                                             WrenCookieChangesCallback callback,
-                                             void* context);
+// Starts watching the Profile's cookies, writing the watch ID into `*watch`.
+// Returns WREN_ERROR_INVALID_ARGUMENT for NULL `profile`, `callback` or
+// `watch`, WREN_ERROR_CLOSED once the Profile has closed, and
+// WREN_ERROR_NOT_ALLOWED inside on_popover.
+WREN_API WrenResult Wren_WatchCookies(WrenProfile* profile,
+                                      WrenCookieChangesCallback callback,
+                                      void* context,
+                                      WrenCookieWatchID* watch);
 // Ends a watch. Its callback is not called again, even for changes already
 // made. A watch that has ended, or WREN_NO_COOKIE_WATCH, is ignored.
 WREN_API void Wren_StopWatchingCookies(WrenCookieWatchID watch);

@@ -59,8 +59,8 @@ typedef struct WrenSessionState {
 // `state` is valid only during the call. It is NULL unless `result` is
 // WREN_OK.
 typedef void (*WrenSessionCallback)(void* context,
-                                    const WrenSessionState* state,
-                                    WrenResult result);
+                                    WrenResult result,
+                                    const WrenSessionState* state);
 
 // Reads what `profile`'s last session holds, without restoring it. Returns
 // WREN_ERROR_NOT_ALLOWED for an off-the-record Profile.
@@ -180,6 +180,33 @@ WREN_API size_t Wren_CopyBrowserSessionTag(WrenBrowser* browser,
 //
 // Wren_CopyTabText copies a tab's persistent ID, with
 // WREN_TAB_TEXT_PERSISTENT_ID (WrenTabs.h).
+
+// Keeps the tab out of the session, or puts it back. Use it for a tab the app
+// makes again from its own records each launch, which the session would
+// otherwise restore a second time.
+//
+// - The session the next launch restores (Wren_RestoreLastSession) leaves the
+//   tab out. So does Wren_GetLastSession's count. Its window keeps the other
+//   tabs, in their order, and the active tab is the nearest kept tab, to the
+//   right first. A split with one tab left out restores the other as a plain
+//   tab. A window of only such tabs is not restored.
+// - Closed, the tab is kept in memory: Reopen Closed Tab brings it back in
+//   this launch, still kept out, with its persistent ID. Its closed tab is
+//   never written to disk. A closed window or group leaves it out.
+// - It stays out when it moves to another Browser, from a popup too, and when
+//   Chromium discards its page.
+// - Its history is kept, and its persistent ID's records
+//   (WREN_TAB_TEXT_PERSISTENT_ID) are as for any tab.
+// - A tab in a group is also in Chrome's saved copy of that group, which
+//   brings the group's tabs back when the group is restored, this tab too.
+//   Keep such a tab out of groups.
+//
+// Wren cannot keep a tab out before Chromium adds it, so call this right after
+// Wren_AddTab. Wren takes what was written for the tab out of the session at
+// once, before it reaches disk. Each call rewrites the Profile's session, so
+// a call per tab for hundreds of tabs costs more than for a few. An
+// off-the-record tab may be kept out too; it has no session anyway.
+WREN_API WrenResult Wren_SetTabSessionExcluded(WrenTabID tab, bool excluded);
 
 // --- Closed tabs ------------------------------------------------------------
 

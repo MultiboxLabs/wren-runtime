@@ -116,17 +116,18 @@ WREN_API WrenResult Wren_SetUserAgentRules(const WrenUserAgentRule* rules,
 WREN_API WrenResult Wren_SetTabUserAgent(WrenTabID tab,
                                          const WrenUserAgent* user_agent);
 
-// Fills `user_agent` with the user agent a page gets when no site rule and no
-// tab setting applies, for an app to start from, such as to make a rule's
-// value. That is WrenStartup.user_agent as the app gave it, with its kind of
-// client hints. Without one, it is Chromium's, with WREN_CLIENT_HINTS_CUSTOM
-// and Chromium's brands and fields. Site rules, tab settings and DevTools'
-// own user agent never change it. The optional fields that send an empty
-// value are NULL. Wren keeps the strings until the process ends.
+// Reads the default user agent (the value a page gets when no site rule and no
+// tab setting applies) into an owned copy, freed with Wren_Free.
+//
+// That is WrenStartup.user_agent as the app gave it, with its kind of client
+// hints. Without one, it is Chromium's, with WREN_CLIENT_HINTS_CUSTOM and
+// Chromium's brands and fields. Site rules, tab settings and DevTools' own
+// user agent never change it. The optional fields that send an empty value are
+// NULL.
 //
 // Returns WREN_ERROR_CLOSED before on_ready and after quitting, because
 // Chromium's own is known only once Chromium has started.
-WREN_API WrenResult Wren_GetDefaultUserAgent(WrenUserAgent* user_agent);
+WREN_API WrenResult Wren_CopyDefaultUserAgent(WrenUserAgent** user_agent);
 
 #ifdef __cplusplus
 }  // extern "C"

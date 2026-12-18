@@ -1,15 +1,15 @@
 # Security
 
-Report security vulnerabilities in Wren Runtime privately, on [this repository's Security tab](https://github.com/MultiboxLabs/wren-runtime/security/advisories/new). Please don't open a public issue for one.
+Report security vulnerabilities in Wren Runtime privately via [this repository's Security Advisories page](https://github.com/MultiboxLabs/wren-runtime/security/advisories/new). Please do not open a public issue.
 
-In your report, say:
+Include in your report:
 
-- which release it affects
-- how to make it happen
-- what it lets an attacker do
+- Affected Wren Runtime release(s)
+- Steps to reproduce
+- Impact (what an attacker can accomplish)
 
-Multibox Labs replies on the report, and publishes an advisory once a release with the fix is out. Only the latest release gets security fixes.
+Multibox Labs responds directly on the advisory and publishes details once a fixed release is available. Security fixes apply to the latest release track.
 
 ## Vulnerabilities in Chromium
 
-Wren Runtime is built on Chromium, so it has Chromium's vulnerabilities too. Report one of those to [Chromium's security tracker](https://www.chromium.org/Home/chromium-security/reporting-security-bugs/), and Wren Runtime takes Chromium's fix in its next release. If it's serious, tell us here as well, so we can plan that release.
+Because Wren Runtime embeds Chromium, upstream Chromium vulnerabilities also affect it. Report upstream browser-engine vulnerabilities to the [Chromium security tracker](https://www.chromium.org/Home/chromium-security/reporting-security-bugs/), and notify us privately if a high-severity issue requires an accelerated Wren Runtime release.

@@ -39,17 +39,6 @@ extern "C" {
 // An action's popups, menus and dialogs are Chromium's. They hang off the
 // views the app names with Wren_SetAnchor.
 
-// The number of actions. Chrome's order is the pinned actions in the user's
-// order, then the others by name. Returns 0 until Chromium has loaded the
-// Profile's extensions.
-WREN_API size_t Wren_GetExtensionActionCount(WrenBrowser* browser);
-// Copies the extension ID of the action at `index`, or "" if there is none.
-// The ID is UTF-8. Returns the length needed, including the NUL.
-WREN_API size_t Wren_CopyExtensionActionID(WrenBrowser* browser,
-                                           size_t index,
-                                           char* buffer,
-                                           size_t size);
-
 typedef struct WrenExtensionActionState {
   // True if the action is enabled for the active tab. Clicking a disabled
   // action opens its context menu.
@@ -79,29 +68,30 @@ typedef struct WrenExtensionActionState {
   uint32_t badge_background_argb;
 } WrenExtensionActionState;
 
-WREN_API WrenResult
-Wren_GetExtensionActionState(WrenBrowser* browser,
-                             const char* extension_id,
-                             WrenExtensionActionState* state);
-// Which of an extension action's strings Wren_CopyExtensionActionText
-// copies.
-typedef enum WrenExtensionActionText {
+typedef struct WrenExtensionActionInfo {
+  // The extension's ID, in UTF-8.
+  const char* id;
+  WrenExtensionActionState state;
   // The extension's name.
-  WREN_EXTENSION_ACTION_TEXT_NAME = 0,
+  const char* name;
   // The action's title and what the extension may do on the page.
-  WREN_EXTENSION_ACTION_TEXT_TOOLTIP = 1,
+  const char* tooltip;
   // The badge's text.
-  WREN_EXTENSION_ACTION_TEXT_BADGE = 2,
-} WrenExtensionActionText;
+  const char* badge;
+} WrenExtensionActionInfo;
 
-// Copies one of the action's strings, in UTF-8, or "". Returns the length
-// needed, including the NUL. A value outside WrenExtensionActionText copies
-// "".
-WREN_API size_t Wren_CopyExtensionActionText(WrenBrowser* browser,
-                                             const char* extension_id,
-                                             WrenExtensionActionText text,
-                                             char* buffer,
-                                             size_t size);
+typedef struct WrenExtensionActionList {
+  const WrenExtensionActionInfo* actions;
+  size_t action_count;
+} WrenExtensionActionList;
+
+// Reads the Browser's extension actions in Chrome's order (pinned actions in
+// the user's order, then the others by name) into an owned copy, freed with
+// Wren_Free. Returns WREN_ERROR_CLOSED once the Browser has closed, and
+// WREN_ERROR_NOT_ALLOWED for a Browser that is not normal.
+WREN_API WrenResult
+Wren_CopyExtensionActions(WrenBrowser* browser,
+                          WrenExtensionActionList** actions);
 // Copies the action's icon as a PNG, `points` square at `scale`. `points` is
 // 1 to 1024 and `scale` is at most 4.
 //
@@ -152,15 +142,6 @@ WREN_API WrenResult Wren_ShowExtensionsMenu(WrenBrowser* browser);
 // loads. A Profile that has closed gives an empty list and
 // WREN_ERROR_CLOSED.
 
-// The number of installed extensions. They are in order of name.
-WREN_API size_t Wren_GetExtensionCount(WrenProfile* profile);
-// Copies the extension ID at `index`, or "" if there is none. The ID is
-// UTF-8. Returns the length needed, including the NUL.
-WREN_API size_t Wren_CopyExtensionID(WrenProfile* profile,
-                                     size_t index,
-                                     char* buffer,
-                                     size_t size);
-
 typedef struct WrenExtensionState {
   // True if the extension is turned on. It may have crashed since.
   bool enabled;
@@ -185,15 +166,26 @@ typedef struct WrenExtensionState {
   bool shows_requests;
 } WrenExtensionState;
 
-WREN_API WrenResult Wren_GetExtensionState(WrenProfile* profile,
-                                           const char* extension_id,
-                                           WrenExtensionState* state);
-// Copies the extension's name, in UTF-8. Returns the length needed, including
-// the NUL.
-WREN_API size_t Wren_CopyExtensionName(WrenProfile* profile,
-                                       const char* extension_id,
-                                       char* buffer,
-                                       size_t size);
+typedef struct WrenExtensionInfo {
+  const char* id;
+  const char* name;
+  WrenExtensionState state;
+} WrenExtensionInfo;
+
+typedef struct WrenExtensionList {
+  // The installed extensions, in order of name.
+  const WrenExtensionInfo* extensions;
+  size_t extension_count;
+  // The IDs of pinned extensions, in Chrome's toolbar order.
+  const char* const* pinned_ids;
+  size_t pinned_id_count;
+} WrenExtensionList;
+
+// Reads the Profile's installed extensions and pinned extension order into an
+// owned copy, freed with Wren_Free. Once read, WREN_CHANGE_EXTENSIONS reports
+// each change. Returns WREN_ERROR_CLOSED once the Profile has closed.
+WREN_API WrenResult Wren_CopyExtensions(WrenProfile* profile,
+                                        WrenExtensionList** extensions);
 // Copies the extension's icon as a PNG, `points` square at `scale`. `points`
 // is 1 to 1024 and `scale` is at most 4. The icon is the one in the
 // extension's manifest, or Chrome's default extension icon. It is never
@@ -242,15 +234,6 @@ WREN_API WrenResult Wren_SetExtensionShowsRequests(WrenProfile* profile,
 // gives an extension its action just after it loads, and reports
 // WREN_CHANGE_EXTENSIONS then; until that, pinning it is not allowed.
 
-// The number of pinned extensions.
-WREN_API size_t Wren_GetPinnedExtensionCount(WrenProfile* profile);
-// Copies the extension ID at `index` among the pinned extensions, or "" if
-// there is none. The ID is UTF-8. Returns the length needed, including the
-// NUL.
-WREN_API size_t Wren_CopyPinnedExtensionID(WrenProfile* profile,
-                                           size_t index,
-                                           char* buffer,
-                                           size_t size);
 // Pins or unpins the extension, as Chrome's menu does. A pin goes last.
 WREN_API WrenResult Wren_SetExtensionPinned(WrenProfile* profile,
                                             const char* extension_id,
@@ -258,9 +241,9 @@ WREN_API WrenResult Wren_SetExtensionPinned(WrenProfile* profile,
 // Moves a pinned extension to `index` among the pinned ones, or last for an
 // index past the end. Returns WREN_ERROR_NOT_ALLOWED for one that is not
 // pinned.
-WREN_API WrenResult Wren_MoveExtension(WrenProfile* profile,
-                                       const char* extension_id,
-                                       size_t index);
+WREN_API WrenResult Wren_MovePinnedExtension(WrenProfile* profile,
+                                             const char* extension_id,
+                                             size_t index);
 
 // --- Installing from the Chrome Web Store ----------------------------------
 //
@@ -359,7 +342,7 @@ WREN_API void Wren_InstallFromWebStore(WrenProfile* profile,
 //
 // A component extension has more rights than any other:
 //
-// - Chrome's extensions page and Wren_GetExtensionCount leave it out. Its
+// - Chrome's extensions page and Wren_CopyExtensions leave it out. Its
 //   action and its side panel work as any extension's do.
 // - Neither the user nor the app can turn it off, remove it, or limit the
 //   sites it may read. It runs in off-the-record Profiles too.
@@ -383,7 +366,7 @@ typedef enum WrenAppExtensionKind {
   // extensions page, and may turn it off.
   WREN_APP_EXTENSION_BUNDLED = 0,
   // A hidden component extension, as a folder whose manifest.json has a key.
-  // The key gives its ID. Chrome's extensions page and Wren_GetExtensionCount
+  // The key gives its ID. Chrome's extensions page and Wren_CopyExtensions
   // leave it out, and it is always on. WrenExtensions.h says what it may do.
   WREN_APP_EXTENSION_INTERNAL = 1,
 } WrenAppExtensionKind;

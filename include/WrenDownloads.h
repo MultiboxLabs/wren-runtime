@@ -40,26 +40,26 @@ extern "C" {
 
 typedef enum WrenDownloadStatus {
   // Downloading, or paused. WrenDownloadState.paused says which.
-  WREN_DOWNLOAD_IN_PROGRESS = 0,
+  WREN_DOWNLOAD_STATUS_IN_PROGRESS = 0,
 
-  WREN_DOWNLOAD_DONE = 1,
-  WREN_DOWNLOAD_CANCELLED = 2,
+  WREN_DOWNLOAD_STATUS_DONE = 1,
+  WREN_DOWNLOAD_STATUS_CANCELLED = 2,
   // Stopped with an error, given by WrenDownloadState.failure. The download
   // may be resumed or retried.
-  WREN_DOWNLOAD_FAILED = 3,
+  WREN_DOWNLOAD_STATUS_FAILED = 3,
 } WrenDownloadStatus;
 
 // How Chrome warns about a download, named by the colour of its warning.
 typedef enum WrenDownloadWarning {
   WREN_DOWNLOAD_WARNING_NONE = 0,
   // Red. The file, the site or the content is dangerous. Chrome does not keep
-  // the file unless the user chooses to, with WREN_DOWNLOAD_KEEP.
+  // the file unless the user chooses to, with WREN_DOWNLOAD_ACTION_KEEP.
   WREN_DOWNLOAD_WARNING_DANGEROUS = 1,
   // Grey. The file is uncommon or unverified, or came over insecure http.
   WREN_DOWNLOAD_WARNING_SUSPICIOUS = 2,
 } WrenDownloadWarning;
 
-// Why a WREN_DOWNLOAD_FAILED download stopped.
+// Why a WREN_DOWNLOAD_STATUS_FAILED download stopped.
 typedef enum WrenDownloadFailure {
   WREN_DOWNLOAD_FAILURE_NONE = 0,
   // The file could not be written. The disk may be full, the folder not
@@ -78,31 +78,31 @@ typedef enum WrenDownloadFailure {
 
 // What the user may do to a download now, as Chrome's bubble offers it, and
 // chrome://downloads's Remove. WrenDownloadState.actions holds these as bits.
-// Wren_DoDownloadAction takes one.
-typedef enum WrenDownloadAction {
-  WREN_DOWNLOAD_PAUSE = 1u << 0,
-  WREN_DOWNLOAD_RESUME = 1u << 1,
-  WREN_DOWNLOAD_CANCEL = 1u << 2,
+// Wren_RunDownloadAction takes one.
+typedef enum WrenDownloadActions {
+  WREN_DOWNLOAD_ACTION_PAUSE = 1u << 0,
+  WREN_DOWNLOAD_ACTION_RESUME = 1u << 1,
+  WREN_DOWNLOAD_ACTION_CANCEL = 1u << 2,
   // Opens the finished file with its app.
-  WREN_DOWNLOAD_OPEN = 1u << 3,
+  WREN_DOWNLOAD_ACTION_OPEN = 1u << 3,
   // Shows the file in the Finder.
-  WREN_DOWNLOAD_SHOW_IN_FINDER = 1u << 4,
+  WREN_DOWNLOAD_ACTION_SHOW_IN_FINDER = 1u << 4,
   // Turns opening the file when it is done on, or off again. See
   // open_when_done.
-  WREN_DOWNLOAD_OPEN_WHEN_DONE = 1u << 5,
+  WREN_DOWNLOAD_ACTION_OPEN_WHEN_DONE = 1u << 5,
   // Keeps a file Chrome warns about.
-  WREN_DOWNLOAD_KEEP = 1u << 6,
+  WREN_DOWNLOAD_ACTION_KEEP = 1u << 6,
   // Discards a file Chrome warns about. The file is deleted and the download
   // leaves the list.
-  WREN_DOWNLOAD_DISCARD = 1u << 7,
+  WREN_DOWNLOAD_ACTION_DISCARD = 1u << 7,
   // Downloads a failed file again from the start.
-  WREN_DOWNLOAD_RETRY = 1u << 8,
+  WREN_DOWNLOAD_ACTION_RETRY = 1u << 8,
   // Takes the download off the Profile's lists and its history, as Remove
   // from List on chrome://downloads, with no Undo. The file stays. Offered
   // once the download is not in progress or paused, with no warning
   // unanswered, where policy allows deleting history.
-  WREN_DOWNLOAD_REMOVE = 1u << 9,
-} WrenDownloadAction;
+  WREN_DOWNLOAD_ACTION_REMOVE = 1u << 9,
+} WrenDownloadActions;
 
 typedef struct WrenDownloadState {
   WrenDownloadStatus status;
@@ -117,12 +117,12 @@ typedef struct WrenDownloadState {
   WrenDownloadWarning warning;
   WrenDownloadFailure failure;
   // True if the file opens when the download is done. See
-  // WREN_DOWNLOAD_OPEN_WHEN_DONE.
+  // WREN_DOWNLOAD_ACTION_OPEN_WHEN_DONE.
   bool open_when_done;
   // True if the download is done but its file has since been moved or
   // deleted.
   bool file_removed;
-  // Bits of WrenDownloadAction.
+  // Bits of WrenDownloadActions.
   uint32_t actions;
   // The tab that started the download. WREN_NO_TAB if a web view's page
   // started it, if the tab has closed, or if it is from a past session.
@@ -138,42 +138,42 @@ typedef struct WrenDownloadState {
   bool off_the_record;
 } WrenDownloadState;
 
-// The number of the Profile's downloads, as listed above, in order.
-//
-// Once the app has read them, WREN_CHANGE_DOWNLOADS reports each change to
-// the list: a download added or gone, or one entering, leaving or moving in
-// it. WREN_CHANGE_DOWNLOAD reports a download's progress or state.
-WREN_API size_t Wren_GetDownloadCount(WrenProfile* profile);
-// The download at `index`. WREN_NO_DOWNLOAD past the end.
-WREN_API WrenDownloadID Wren_GetDownloadAt(WrenProfile* profile, size_t index);
-
-// Returns WREN_ERROR_DOWNLOAD_UNAVAILABLE for a download Chromium no longer
-// has, because it was discarded or removed, or its Profile closed.
-WREN_API WrenResult Wren_GetDownloadState(WrenDownloadID download,
-                                          WrenDownloadState* state);
-// Which of a download's strings Wren_CopyDownloadText copies.
-typedef enum WrenDownloadText {
+// A download's ID, state and strings, as Wren_CopyDownload, Wren_CopyDownloads
+// and Wren_CopyDownloadHistory return it.
+typedef struct WrenDownloadInfo {
+  WrenDownloadID id;
+  WrenDownloadState state;
   // The file's name, as Chrome shows it.
-  WREN_DOWNLOAD_TEXT_FILE_NAME = 0,
+  const char* file_name;
   // The file's path, where it is or where it will be once done. "" until
   // Chromium has chosen it.
-  WREN_DOWNLOAD_TEXT_PATH = 1,
+  const char* path;
   // The URL the file came from, after redirects.
-  WREN_DOWNLOAD_TEXT_URL = 2,
-} WrenDownloadText;
+  const char* url;
+} WrenDownloadInfo;
 
-// Copies one of the download's strings, in UTF-8. Returns the length needed,
-// including the NUL. A download Chromium no longer has copies "", and so does
-// a value outside WrenDownloadText.
-WREN_API size_t Wren_CopyDownloadText(WrenDownloadID download,
-                                      WrenDownloadText text,
-                                      char* buffer,
-                                      size_t size);
+typedef struct WrenDownloadList {
+  const WrenDownloadInfo* downloads;
+  size_t download_count;
+} WrenDownloadList;
+
+// Reads the Profile's recent downloads (as Chrome's download bubble lists
+// them, in order) into an owned copy, freed with Wren_Free. Once the app has
+// read them, WREN_CHANGE_DOWNLOADS reports changes to the list and
+// WREN_CHANGE_DOWNLOAD reports a download's progress or state.
+WREN_API WrenResult Wren_CopyDownloads(WrenProfile* profile,
+                                       WrenDownloadList** downloads);
+
+// Reads one download's state and strings into an owned copy, freed with
+// Wren_Free. Returns WREN_ERROR_DOWNLOAD_UNAVAILABLE for a download Chromium
+// no longer has, because it was discarded or removed, or its Profile closed.
+WREN_API WrenResult Wren_CopyDownload(WrenDownloadID download,
+                                      WrenDownloadInfo** info);
 
 // Does what Chrome's bubble does for `action`. Returns WREN_ERROR_NOT_ALLOWED
 // when `action` is not among the download's actions, and inside on_popover.
-WREN_API WrenResult Wren_DoDownloadAction(WrenDownloadID download,
-                                          WrenDownloadAction action);
+WREN_API WrenResult Wren_RunDownloadAction(WrenDownloadID download,
+                                           WrenDownloadActions action);
 
 // --- The whole history ------------------------------------------------------
 
@@ -193,17 +193,14 @@ WREN_API WrenResult
 Wren_GetDownloadHistoryState(WrenProfile* profile,
                              WrenDownloadHistoryState* state);
 
-// Copies up to `capacity` of the Profile's downloads, as chrome://downloads
-// lists them, newest start first, and returns how many there are. An
-// off-the-record Profile's history has its original's too. Call it with
-// `capacity` 0 for the count, then again to fill: within one turn the list
-// cannot change between.
+// Reads the Profile's whole download history, as chrome://downloads lists it,
+// newest start first, into an owned copy freed with Wren_Free. An
+// off-the-record Profile's history has its original's too.
 //
 // Once the app has read it, WREN_CHANGE_DOWNLOADS reports each change to the
 // list, and WREN_CHANGE_DOWNLOAD each download's progress or state.
-WREN_API size_t Wren_GetDownloadHistory(WrenProfile* profile,
-                                        WrenDownloadID* downloads,
-                                        size_t capacity);
+WREN_API WrenResult Wren_CopyDownloadHistory(WrenProfile* profile,
+                                             WrenDownloadList** downloads);
 
 // As Clear All on chrome://downloads, with no Undo: removes every download
 // of the history but those in progress or paused. One with a warning

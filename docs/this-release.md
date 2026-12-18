@@ -1,85 +1,50 @@
-# Wren Runtime 0.7.0
+# Wren Runtime 0.8.0
 
-Wren Runtime 0.7.0 moves to Chromium `159.0.8154.59`. Your app can now bind every key in one shortcut list, run Chromium's commands from code, decide where a page's new tabs and windows open, and take pictures of the page in a `<wren-view>`. This release also includes the fixes from the 0.6.1, 0.6.2 and 0.6.3 prereleases.
+- **Chromium:** 159.0.8154.59 -> 159.0.8154.113
+- **API versions:** `WREN_API_VERSION` 108, `WREN_UNSTABLE_UI_VERSION` 6
+- **Targets:** macOS 13+ on Apple silicon (`mac-arm64`) and Intel (`mac-x64`), Windows 10+ on x64 (`windows-x64`)
+- **Rust SDK:** Rust 1.85+
 
-## Updating from 0.6.0
+This release adds Intel Mac and Windows support, redesigns the C API and both SDKs around single-call snapshots, and adds infobars drawn by your app, page colour sampling, iCloud Keychain passkeys, and a system look for dialogs and Picture in Picture.
 
-1. Set `"wren"` in `wren-app.json` to `"0.7.0"`, and run `wren install`.
-2. Make the changes `docs/compatibility.md` lists under v0.7.0.
-3. Build and bundle your app again.
+## What's new
 
-## Highlights
-
-**One list for every shortcut.** Your app now binds its keys in one list, with `Wren_SetShortcuts`, and each entry runs before the page, after it, or after the page's text editing, as Chrome decides. `Wren_GetDefaultShortcuts` gives Chrome's keys for every command Wren Runtime names, and `on_shortcut` tells you when an entry runs. See `WrenKeyboard.h` and `docs/keyboard.md`.
-
-**Every key in a page.** With `on_key`, your app hears each key going down and up in its tabs' and web views' pages. It hears a key before the page does, and can keep it from the page, and again after, with whether the page used it.
-
-**Chromium's commands from code.** You can now run Chromium's commands on a Browser you name, with `Wren_RunChromiumCommand`, read whether each is on with `Wren_IsChromiumCommandEnabled`, and hear when that changes from `WREN_CHANGE_CHROMIUM_COMMANDS`. There are 27 more commands, such as Print, Save Page As, Translate, Copy URL, Select Tab 1 to 8 and Settings. See `WrenCommands.h`.
-
-**Where a page's new tabs and windows open.** Before Chromium makes a Browser for a page's new tab or window, `on_open_tab` now asks your app where it goes: a tab in one of your Browsers, a new Browser, a new popup, or nowhere. A Shift-click can then open as a tab, with no window made and thrown away. See `WrenNavigation.h`.
-
-**Pictures of the page in a `<wren-view>`.** A page can now take a picture of the page in one of its `<wren-view>` elements, on the GPU, with `capture()`. With `closePicture` set, it gets a picture of the tab's last frame whenever the tab closes, in a `wrenviewclose` event, so your UI can animate the close. See `docs/wren-view.md`.
-
-**A `<wren-view>` that resizes without flicker.** With `waitForPage` set, a resized `<wren-view>` holds its last frame until its page has drawn at the new size, up to four frames, as an iframe does. `whenDrawn()` tells your page when the page in the element has drawn, so it can take away a cover at the right moment.
-
-## Other new features
-
-- `focus()` on a `<wren-view>` gives the page in it the keyboard.
-- Chromium's QR code bubble now asks `on_popover` first, as `WREN_POPOVER_QR_CODE`, and `Wren_CopyQRCodePNG` gives you Chrome's picture of a QR code for any text.
-- `<wren-view>` now works on a page whose `Content-Security-Policy` forbids inline scripts.
-- The C API and the Rust SDK also run on Windows on x64, and the headers and the guides say where Windows differs. There's no Windows release yet.
+- **Intel Mac support (Experimental):** A `mac-x64` package for Intel Macs; `wren install --arch x64` installs it beside the Apple silicon package, so one project builds for both.
+- **Windows support:** A `windows-x64` package for Windows 10+ on x64, with the C API and Rust SDK; `install.ps1` installs `wren`, and `wren bundle --dll` makes your app's folder with its icon and version information, Authenticode-signed if you ask.
+- **Infobars drawn by your app:** Read every infobar Chromium raises in a tab (`WrenInfoBars.h`) and draw it yourself, then press its buttons, follow its links, or close it.
+- **Page colour sampling:** `Wren_WatchTabPixels` (`WrenCapture.h`) reports the colours of a region of a page whenever they change, and `Wren_ReadTabPixels` reads them once, so your UI can match the page.
+- **iCloud Keychain passkeys (macOS):** With Apple's browser passkey entitlement, pages use iCloud Keychain passkeys through macOS's own sheet over your window.
+- **Sign in with Apple (macOS, Experimental):** `WrenStartup.sign_in_with_apple` sends a page's Sign in with Apple to Apple's sheet.
+- **System look for dialogs and popovers:** `WrenStartup.dialog_look` gives Chromium's dialogs and popovers the system's background, the user's accent colour, and rounded corners, on macOS and Windows.
+- **System look for Picture in Picture:** `WrenStartup.picture_in_picture_look` gives a page's video window rounded corners and controls laid out like the system player's, with Liquid Glass on macOS.
+- **Dolby audio decoding:** AC-3 and E-AC-3 (Dolby Atmos) audio, decoded by the platform on macOS and Windows.
 
 ## Breaking changes
 
-`docs/compatibility.md` explains how to update for each of these, in C, Swift and Rust.
+See `docs/compatibility.md` for every renamed and replaced call, in C, Swift, and Rust.
 
-- Menu items no longer have keys of their own. `WrenMenuItem`'s `key`, `modifiers` and `hidden` are gone, and so is `WrenMenuModifier`. An item shows the key of its entry in your shortcut list.
-- Chrome's keys now run as in Chrome, before or after the page, whether or not your menu has the command. A page can no longer keep ⌘W from closing its tab.
-- `WrenTabState.opened_for_navigation` is now `opened_for_request`, and also names the `on_open_tab` request that opened a tab.
-- `WrenStartup.development_switches` is now `chromium_switches`.
-- A `<wren-view>` that its page moves with `insertBefore` now keeps the tab's page, and the tab reports no change.
-- `Wren_FocusWebView` now takes the keyboard from a tab in one of the web view's elements. So does `Wren_SetBrowserBackgrounded(true)`, for the Browser's tabs in elements.
-- `Wren_SetExtensionPinned` and `Wren_MoveExtension` now take internal extensions, and the pinned list now includes them.
-- A Profile that Chromium loads by itself, such as the startup Profile, now stays loaded until its first Browser opens.
-- Several enums and structs have new members, including a new change kind, a new popover kind and new commands. A `switch` or `match` without a default case, or a Rust struct literal, may need updating.
-
-## Other changes
-
-- Chromium is now `159.0.8154.59`, up from `158.0.8127.37`.
-- Chromium 159 removes the `top-level-storage-access` permission, so your app no longer sees it in a permission request or a site's permissions. It also removes the Protected Audience APIs.
-- Chromium 159 shows no Autocomplete or datalist suggestions on a page whose scheme isn't http, https, data or about, as Chrome 159 does. A page on your app's own scheme gets none.
-- `Wren.h` is split into headers by subject, such as `WrenStartup.h`, `WrenKeyboard.h` and `WrenCommands.h`. `Wren.h` still includes them all, and no name changed.
-- Quitting your app while every core is busy no longer takes up to 10 seconds longer.
-- Both samples use the new APIs.
+- Multi-field and list getters are replaced by single-call `Wren_Copy*` snapshots freed with `Wren_Free` (tabs, omnibox, profiles, side panel, downloads, extensions, bookmarks, popovers, context menus, shortcuts); the Swift and Rust SDKs return native values.
+- `WrenBrowser.h` is split into `WrenProfile.h`, `WrenHistory.h`, and `WrenBrowser.h`; nothing changes if you include `Wren.h`.
+- Calls and types are renamed for consistency: action calls are `Wren_Run*Action`, bitmask types are plural (`WrenTabAlerts`), and indices and counts are `size_t` with `WREN_INDEX_END`.
+- More calls return `WrenResult` with out-parameters, and every C completion callback takes `(context, result, ...)` first.
+- Closing your own page info popover after a change that needs a reload now raises Chrome's reload infobar in the tab, and `WrenSiteState.reload_needed` goes back to false.
 
 ## Fixes
 
-- A native context menu over a tab in a `<wren-view>` now opens at the click. In 0.6.0 it sometimes opened above and to the left of it, by the element's offset.
-- Your app no longer aborts at startup with `Detected dangling raw_ptr in unretained` when a Profile closes while Chromium loads its text-to-speech engine.
-- A tab's page in a `<wren-view>` no longer goes black during a card payment's 3-D Secure check, and your app no longer crashes when the payment ends.
+- Chromium 159.0.8154.113 brings Chromium's security and stability fixes since 159.0.8154.59.
+- Fixed a possible crash when a navigation your app opens in a new tab starts while a tab loads, such as a discarded tab becoming active.
+- Fixed `<wren-view>` capture and close pictures being empty while a tab navigated to another site.
+- Fixed `Wren_CaptureTab` answering `WREN_ERROR_NO_IMAGE` instead of `WREN_ERROR_TAB_UNAVAILABLE` for a tab that closed while it was captured.
+- Fixed web view pages slowing down as they held more `<wren-view>` elements.
+- Fixed Chromium's certificate viewer ignoring dark mode.
+- Fixed a page receiving hover events through a window in front of it, such as another app's Picture in Picture window, on macOS.
+- Fixed drag areas not always moving their window on macOS 27.2, due to a macOS bug that can stop window drags until the user logs out.
 
 ## Known issues
 
-- If your app is opened twice at almost the same moment, the second copy can sometimes start instead of handing over to the first.
-- If your app lets go of a Profile it opened, with no Browser of it open, and opens it again straight away, the Profile's pages may never load. Keep your reference to a Profile you'll want again soon.
-- A few places still show Chromium's name or artwork: three error messages, some icons, and some translations.
-- Chromium's crash handler keeps running for over a minute after your app quits.
-- Signing with a real identity and provisioning profile hasn't been tested yet, and neither has a Sparkle update of an app signed with a Developer ID.
-- A tab kept out of the session still comes back if it was in a tab group.
-- Swiping back over a tab in a `<wren-view>` sometimes fails while the page has a non-passive `wheel` listener.
-- A bundled app creates an empty `~/Library/Application Support/<name>` folder.
-- A page's `<geolocation>` and `<usermedia>` elements show Chromium's own prompt instead of asking your app.
+- Reopening a Profile immediately after releasing its last reference (with no open Browsers) can leave its pages unable to load; keep a reference to Profiles you expect to reuse.
+- Session-excluded tabs inside a tab group still restore with the group.
+- On macOS, Chromium's crash handler can outlive the app's exit by over a minute.
+- On macOS, bundled apps create an empty `~/Library/Application Support/<name>` folder.
 
-`docs/limitations.md` lists what Wren Runtime can't do yet.
-
-## Versions
-
-| Part                       | Version                               |
-| -------------------------- | ------------------------------------- |
-| Chromium                   | `159.0.8154.59`, patch revision `117` |
-| `WREN_API_VERSION`         | `102`                                 |
-| `WREN_UNSTABLE_UI_VERSION` | `5`                                   |
-| macOS                      | 13 or later, Apple silicon            |
-| Rust SDK                   | Rust `1.85` or later                  |
-
-Newer Chrome releases include security fixes that this one doesn't. If your app shows pages from the open web, update to the next Wren Runtime release when it's available.
+See `docs/limitations.md` for unsupported platforms and features.

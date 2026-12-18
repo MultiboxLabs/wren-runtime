@@ -74,6 +74,38 @@ extern "C" {
 //
 // An unknown name gives WREN_ERROR_INVALID_ARGUMENT.
 
+// Standard anchor names for Wren_SetAnchor, Wren_SetAnchorElement and
+// Wren_GetAnchorState. An extension action's anchor is "extension:<id>".
+
+// The site icon in the address field: page info, permission prompts.
+#define WREN_ANCHOR_LOCATION "location"
+// The whole address field: its icons' bubbles, and each feature's while the
+// app has no button for it.
+#define WREN_ANCHOR_ADDRESS_FIELD "address-field"
+// The extensions button.
+#define WREN_ANCHOR_EXTENSIONS "extensions"
+// Saving and managing passwords.
+#define WREN_ANCHOR_PASSWORDS "passwords"
+// Saving addresses.
+#define WREN_ANCHOR_ADDRESSES "addresses"
+// Saving cards and IBANs, and virtual cards.
+#define WREN_ANCHOR_PAYMENTS "payments"
+// Translate. It needs a Google API key.
+#define WREN_ANCHOR_TRANSLATE "translate"
+// The page's QR code.
+#define WREN_ANCHOR_QR_CODE "qr-code"
+// Sending the page to another device.
+#define WREN_ANCHOR_SEND_TAB_TO_SELF "send-tab-to-self"
+// Zoom.
+#define WREN_ANCHOR_ZOOM "zoom"
+// Cast's dialog, a page's Cast device picker, and the prompt to cast a video.
+#define WREN_ANCHOR_CAST "cast"
+// The download button: the download bubble.
+#define WREN_ANCHOR_DOWNLOADS "downloads"
+// Chromium's toasts, such as "Link copied", centred on the anchor's bottom
+// edge, half below it.
+#define WREN_ANCHOR_TOAST "toast"
+
 // Names `ns_view` as the Browser's `anchor`. `ns_view` is an NSView on macOS
 // and an HWND on Windows, and Wren holds it weakly. NULL forgets the anchor.
 //
@@ -125,16 +157,6 @@ WREN_API WrenResult Wren_GetAnchorState(WrenBrowser* browser,
                                         const char* anchor,
                                         WrenAnchorState* state);
 
-// Opens Chromium's page info for the tab, below the Browser's "location"
-// anchor, as Chrome's site icon does. Page info shows the connection, and the
-// site's permissions and data.
-//
-// The tab must be its Browser's active tab. If not, the call returns
-// WREN_ERROR_NOT_ALLOWED. Before the tab has shown a page it returns
-// WREN_ERROR_NAVIGATION_UNAVAILABLE. Wren asks on_popover first, as
-// WREN_POPOVER_PAGE_INFO.
-WREN_API WrenResult Wren_ShowPageInfo(WrenTabID tab);
-
 // --- Page actions -----------------------------------------------------------
 //
 // Page actions are the icons Chrome draws at the end of its address field. A
@@ -178,37 +200,31 @@ typedef enum WrenPageAction {
   WREN_PAGE_ACTION_FIND = 6,
 } WrenPageAction;
 
-typedef struct WrenPageActionState {
+typedef struct WrenPageActionInfo {
+  WrenPageAction action;
   // True if Chrome shows the icon now.
   bool visible;
-  // True if Chrome shows the icon with its label beside it, as a chip. See
-  // WREN_PAGE_ACTION_TEXT_LABEL.
+  // True if Chrome shows the icon with its label beside it, as a chip.
   bool chip;
   // True if the icon's bubble is open, or for find, the find bar. Draw the
   // icon pressed meanwhile, as Chrome highlights it.
   bool bubble_open;
-} WrenPageActionState;
-
-// Reads the action's state. Every field is false while the Browser has no
-// active page. Returns WREN_ERROR_INVALID_ARGUMENT for an unknown action.
-WREN_API WrenResult Wren_GetPageActionState(WrenBrowser* browser,
-                                            WrenPageAction action,
-                                            WrenPageActionState* state);
-// Which of a page action's strings Wren_CopyPageActionText copies.
-typedef enum WrenPageActionText {
   // The label Chrome shows beside the icon as a chip.
-  WREN_PAGE_ACTION_TEXT_LABEL = 0,
+  const char* label;
   // The icon's tooltip.
-  WREN_PAGE_ACTION_TEXT_TOOLTIP = 1,
-} WrenPageActionText;
+  const char* tooltip;
+} WrenPageActionInfo;
 
-// Copies one of the action's strings, in UTF-8, or "". Returns the length
-// needed, including the NUL. A value outside WrenPageActionText copies "".
-WREN_API size_t Wren_CopyPageActionText(WrenBrowser* browser,
-                                        WrenPageAction action,
-                                        WrenPageActionText text,
-                                        char* buffer,
-                                        size_t size);
+typedef struct WrenPageActionList {
+  const WrenPageActionInfo* actions;
+  size_t action_count;
+} WrenPageActionList;
+
+// Reads the state and strings of every WrenPageAction for the Browser's active
+// tab into an owned copy, freed with Wren_Free. Returns WREN_ERROR_CLOSED once
+// the Browser has closed, and WREN_ERROR_NOT_ALLOWED for an app Browser.
+WREN_API WrenResult Wren_CopyPageActions(WrenBrowser* browser,
+                                         WrenPageActionList** actions);
 // Copies the icon as a PNG, `points` square at `scale`. `points` is 1 to 1024
 // and `scale` is at most 4. The icon is drawn as Chrome draws it now, such as
 // the star filled once the page is bookmarked, in Chromium's icon colour for
@@ -254,29 +270,27 @@ WREN_API WrenResult Wren_ClickPageAction(WrenBrowser* browser,
 // Browser has none. Their bubbles are Chromium's, at "address-field". A bubble
 // says what was blocked, and offers to allow it or to manage the setting.
 
-// The number of icons shown now. 0 once the Browser has closed. The app can
-// read what an icon's bubble shows as data, with
-// Wren_GetContentSettingContent (WrenUI.h).
-WREN_API size_t Wren_GetContentSettingIconCount(WrenBrowser* browser);
-// Reads the icon at `index`: which setting it is about, and whether the page
-// was blocked. If `blocked` is false, the page is using it. Returns
-// WREN_ERROR_INVALID_ARGUMENT past the end.
-WREN_API WrenResult Wren_GetContentSettingIcon(WrenBrowser* browser,
-                                               size_t index,
-                                               WrenContentSetting* setting,
-                                               bool* blocked);
-// Returns true while the icon's bubble is open, whether Chromium's or the
-// app's own (WREN_POPOVER_CONTENT_SETTING). Chrome draws the icon highlighted
-// meanwhile. WREN_CHANGE_CONTENT_SETTINGS reports the bubble opening and
-// closing.
-WREN_API bool Wren_IsContentSettingBubbleOpen(WrenBrowser* browser,
-                                              WrenContentSetting setting);
-// Copies the icon's tooltip, or "" if the icon is not shown. The tooltip is
-// UTF-8. Returns the length needed, including the NUL.
-WREN_API size_t Wren_CopyContentSettingTooltip(WrenBrowser* browser,
-                                               WrenContentSetting setting,
-                                               char* buffer,
-                                               size_t size);
+typedef struct WrenContentSettingIcon {
+  WrenContentSetting setting;
+  // True if the page was blocked; false if the page is using it.
+  bool blocked;
+  // True while the icon's bubble is open, whether Chromium's or the app's own.
+  bool bubble_open;
+  // The icon's tooltip, in UTF-8.
+  const char* tooltip;
+} WrenContentSettingIcon;
+
+typedef struct WrenContentSettingIconList {
+  const WrenContentSettingIcon* icons;
+  size_t icon_count;
+} WrenContentSettingIconList;
+
+// Reads the content setting icons currently shown for the Browser's active
+// tab, in Chrome's order, into an owned copy freed with Wren_Free. Returns
+// WREN_ERROR_CLOSED once the Browser has closed.
+WREN_API WrenResult
+Wren_CopyContentSettingIcons(WrenBrowser* browser,
+                             WrenContentSettingIconList** icons);
 // Copies the icon as a PNG, `points` square at `scale`. `points` is 1 to 1024
 // and `scale` is at most 4. The icon is in Chromium's icon colour for the
 // window's appearance.

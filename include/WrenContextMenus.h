@@ -22,7 +22,7 @@
 // closes either kind.
 //
 // Or the app draws Chromium's menu itself, in its own UI or a web view's page.
-// It reads the items with Wren_ReadContextMenu and their icons with
+// It reads the items with Wren_CopyContextMenu and their icons with
 // Wren_CopyContextMenuIconPNG, runs the one the user chooses with
 // Wren_RunContextMenuItem, and hears Chromium change an item, or the request
 // close, through WREN_CHANGE_CONTEXT_MENU (WrenChanges.h).
@@ -203,7 +203,7 @@ typedef enum WrenContextMenuMedia {
 
 // Bits of WrenContextMenuRequest.media_flags: the state of the media element
 // the menu is about.
-typedef enum WrenContextMenuMediaFlag {
+typedef enum WrenContextMenuMediaFlags {
   WREN_CONTEXT_MENU_MEDIA_IN_ERROR = 1u << 0,
   WREN_CONTEXT_MENU_MEDIA_PAUSED = 1u << 1,
   WREN_CONTEXT_MENU_MEDIA_MUTED = 1u << 2,
@@ -212,10 +212,10 @@ typedef enum WrenContextMenuMediaFlag {
   WREN_CONTEXT_MENU_MEDIA_CAN_SAVE = 1u << 5,
   WREN_CONTEXT_MENU_MEDIA_HAS_AUDIO = 1u << 6,
   WREN_CONTEXT_MENU_MEDIA_PICTURE_IN_PICTURE = 1u << 7,
-} WrenContextMenuMediaFlag;
+} WrenContextMenuMediaFlags;
 
 // Bits of WrenContextMenuRequest.edit_flags: what the focused text allows.
-typedef enum WrenContextMenuEditFlag {
+typedef enum WrenContextMenuEditFlags {
   WREN_CONTEXT_MENU_CAN_UNDO = 1u << 0,
   WREN_CONTEXT_MENU_CAN_REDO = 1u << 1,
   WREN_CONTEXT_MENU_CAN_CUT = 1u << 2,
@@ -223,7 +223,7 @@ typedef enum WrenContextMenuEditFlag {
   WREN_CONTEXT_MENU_CAN_PASTE = 1u << 4,
   WREN_CONTEXT_MENU_CAN_DELETE = 1u << 5,
   WREN_CONTEXT_MENU_CAN_SELECT_ALL = 1u << 6,
-} WrenContextMenuEditFlag;
+} WrenContextMenuEditFlags;
 
 // What one of Chromium's items is.
 typedef enum WrenContextMenuItemType {
@@ -372,7 +372,7 @@ typedef struct WrenContextMenuItem {
   bool checked;
   // Chromium hides it, and may show it while the menu is open.
   bool hidden;
-  // A key, as WrenShortcut.key names it, with WrenShortcutModifier bits, or
+  // A key, as WrenShortcut.key names it, with WrenShortcutModifiers bits, or
   // NULL for none (WrenKeyboard.h). A context menu shows a key beside its
   // label but does not listen for it.
   const char* key;
@@ -389,9 +389,9 @@ typedef struct WrenContextMenuItem {
   size_t submenu_count;
 } WrenContextMenuItem;
 
-// What Chromium is about to show, for on_context_menu and
-// Wren_ReadContextMenu. Valid only during the call. Strings are UTF-8. Absent
-// ones are NULL.
+// What Chromium is about to show. on_context_menu's is valid only during the
+// call; Wren_CopyContextMenu's is the app's until it frees it with Wren_Free.
+// Strings are UTF-8. Absent ones are NULL.
 struct WrenContextMenuRequest {
   // The request's ID, for the calls below and Wren_ShowContextMenu.
   WrenContextMenuID menu;
@@ -415,13 +415,13 @@ struct WrenContextMenuRequest {
   const char* link_url;
   const char* link_text;
   // The element under the pointer: what kind it is, the URL of the image or
-  // the media, and WrenContextMenuMediaFlag bits.
+  // the media, and WrenContextMenuMediaFlags bits.
   WrenContextMenuMedia media;
   const char* src_url;
   uint32_t media_flags;
   // The selected text.
   const char* selected_text;
-  // A text field: whether one is under the pointer, WrenContextMenuEditFlag
+  // A text field: whether one is under the pointer, WrenContextMenuEditFlags
   // bits, and the misspelled word under the pointer.
   bool editable;
   uint32_t edit_flags;
@@ -440,7 +440,7 @@ struct WrenContextMenuRequest {
 //
 // While the request is open, Chromium may change an item, as it turns Copy
 // Link to Highlight on once it has made the link. WREN_CHANGE_CONTEXT_MENU
-// then reports the request, and Wren_ReadContextMenu gives the menu as it is
+// then reports the request, and Wren_CopyContextMenu gives the menu as it is
 // now. The same change reports that the request closed, however it closed.
 
 // Runs Chromium's item `name`, as a click on it in Chromium's menu would, and
@@ -455,21 +455,14 @@ struct WrenContextMenuRequest {
 WREN_API WrenResult Wren_RunContextMenuItem(WrenContextMenuID menu,
                                             const char* name);
 
-// Gets the request as it is now, with `context`. Runs before
-// Wren_ReadContextMenu returns. The request is valid only during the call.
-typedef void (*WrenContextMenuReadCallback)(
-    void* context,
-    const WrenContextMenuRequest* request);
-
-// Calls `read` with the request as it is now, as on_context_menu got it but
-// for Chromium's changes since.
+// Reads Chromium's open context menu request as it is now (with any changes
+// since on_context_menu) into an owned copy, freed with Wren_Free.
 //
-// Returns WREN_ERROR_INVALID_ARGUMENT for a menu the app made, or no `read`.
+// Returns WREN_ERROR_INVALID_ARGUMENT for a menu the app made or NULL output.
 // Returns WREN_ERROR_CONTEXT_MENU_CLOSED for a menu that has closed or never
 // existed.
-WREN_API WrenResult Wren_ReadContextMenu(WrenContextMenuID menu,
-                                         WrenContextMenuReadCallback read,
-                                         void* context);
+WREN_API WrenResult Wren_CopyContextMenu(WrenContextMenuID menu,
+                                         WrenContextMenuRequest** request);
 
 // Copies the icon of Chromium's item `name` as a PNG into `buffer` if it fits,
 // and returns the PNG's size in bytes. The PNG is at 2x, to draw at 16 points,

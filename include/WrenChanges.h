@@ -18,7 +18,7 @@ extern "C" {
 // says "Reported once the app has read it" only after the app's first read of
 // what it names. From then on, it reports every change.
 typedef enum WrenChangeKind {
-  // The list of persistent Profiles changed. See Wren_GetProfileListCount.
+  // The list of persistent Profiles changed. See Wren_CopyProfileList.
   WREN_CHANGE_PROFILES = 0,
   // `profile` closed.
   WREN_CHANGE_PROFILE_CLOSED = 1,
@@ -34,7 +34,7 @@ typedef enum WrenChangeKind {
   // its Browser, or NULL once it has ended.
   WREN_CHANGE_SPLIT = 5,
   // `browser`'s side panel opened, closed or changed to another panel, or the
-  // open panel's width changed. See Wren_GetSidePanelState.
+  // open panel's width changed. See Wren_CopySidePanel.
   WREN_CHANGE_SIDE_PANEL = 6,
   // A browser-modal dialog opened or closed over `browser`. See
   // Wren_HasModalDialog.
@@ -57,28 +57,28 @@ typedef enum WrenChangeKind {
   WREN_CHANGE_POPOVER = 11,
   // What `browser`'s active tab's site shows changed: its security,
   // permissions, devices or cookies. Or the active tab, or its page, changed.
-  // See Wren_GetSiteState. Reported once the app has read it.
+  // See Wren_CopySite. Reported once the app has read it.
   WREN_CHANGE_SITE = 12,
   // What `browser`'s extensions may do on its active tab's site changed: the
   // site setting, their access or their requests. Or the page changed. See
-  // Wren_GetExtensionsSiteState. Reported once the app has read it.
+  // Wren_CopyExtensionsSite (WrenUI.h). Reported once the app has read it.
   WREN_CHANGE_EXTENSIONS_SITE = 13,
   // The zoom of `browser`'s active tab changed, or the active tab did. See
-  // Wren_GetZoomState. Reported once the app has read it.
+  // Wren_CopyZoom. Reported once the app has read it.
   WREN_CHANGE_ZOOM = 14,
   // Whether the page of `browser`'s active tab is bookmarked changed, or its
   // bookmark did. Or the page, or the active tab, changed. See
-  // Wren_GetBookmarkState. Reported once the app has read it.
+  // Wren_CopyPageBookmark (WrenUI.h). Reported once the app has read it.
   WREN_CHANGE_BOOKMARK = 15,
   // A page in `browser` entered or left full screen. See
   // Wren_GetFullscreenTab.
   WREN_CHANGE_FULLSCREEN = 16,
   // What `browser`'s address field shows changed: the active tab's address,
-  // the active tab, or the default search engine. See Wren_GetLocationState
+  // the active tab, or the default search engine. See Wren_CopyLocation
   // (WrenOmnibox.h). Reported once the app has read it.
   WREN_CHANGE_LOCATION = 17,
   // `browser`'s suggestions changed, or a suggestion's icon arrived. See
-  // Wren_GetOmniboxState (WrenOmnibox.h).
+  // Wren_CopyOmnibox (WrenOmnibox.h).
   WREN_CHANGE_OMNIBOX = 18,
   // Whether `browser` has a closed tab to reopen changed. See
   // Wren_CanReopenClosedTab (WrenSession.h). Reported once the app has read
@@ -101,11 +101,11 @@ typedef enum WrenChangeKind {
   // (WrenBrowser.h).
   WREN_CHANGE_ACTIVE = 23,
   // `browser`'s find changed. It opened or ended, its text or its matches
-  // changed, or the active tab did. See Wren_GetFindState (WrenUI.h).
+  // changed, or the active tab did. See Wren_CopyFind (WrenUI.h).
   WREN_CHANGE_FIND = 24,
   // `profile`'s lists of downloads changed: one was added or went, one
   // entered, left or moved in a list, or the history loaded. See
-  // Wren_GetDownloadCount and Wren_GetDownloadHistory (WrenDownloads.h).
+  // Wren_CopyDownloads and Wren_CopyDownloadHistory (WrenDownloads.h).
   // Reported once the app has read either. A change to one download that
   // leaves the lists as they were is WREN_CHANGE_DOWNLOAD.
   WREN_CHANGE_DOWNLOADS = 25,
@@ -124,16 +124,16 @@ typedef enum WrenChangeKind {
   // `profile`'s installed extensions changed. One was installed, removed,
   // turned on or off, allowed in incognito or not, pinned, unpinned or
   // moved, or allowed to show its requests or not, or its icon loaded.
-  // See Wren_GetExtensionCount (WrenExtensions.h). An off-the-record
+  // See Wren_CopyExtensions (WrenExtensions.h). An off-the-record
   // Profile's extensions are its original's, and each of the two the app has
   // read hears the change. Reported once the app has read them.
   WREN_CHANGE_EXTENSIONS = 29,
-  // `download`'s progress or state changed. See Wren_GetDownloadState
+  // `download`'s progress or state changed. See Wren_CopyDownload
   // (WrenDownloads.h). `profile` is the download's own. Reported once the app
   // has read a list that has it, that of its Profile or of an off-the-record
   // Profile of its Profile's.
   WREN_CHANGE_DOWNLOAD = 30,
-  // Whether the app is the default browser changed, as Wren_SetAsDefaultBrowser
+  // Whether the app is the default browser changed, as Wren_SetDefaultBrowser
   // or Wren_GetDefaultBrowserState found, or as Wren found when the app became
   // active. Reported once the app has asked.
   WREN_CHANGE_DEFAULT_BROWSER = 31,
@@ -146,7 +146,7 @@ typedef enum WrenChangeKind {
   // Wren_RetainProfile says how long the Profile stays loaded.
   WREN_CHANGE_PROFILE_OPENED = 32,
   // Either of `profile`'s autofill switches was turned on or off, by the app,
-  // chrome://settings or policy. See Wren_GetAutofillState (WrenBrowser.h).
+  // chrome://settings or policy. See Wren_GetAutofillState (WrenProfile.h).
   // An off-the-record Profile's autofill is its original's, and each of the
   // two the app has read hears the change. Reported once the app has read it.
   WREN_CHANGE_AUTOFILL = 33,
@@ -158,7 +158,7 @@ typedef enum WrenChangeKind {
   // A context menu request of Chromium's, `context_menu`, changed or closed.
   // One of its items turned on or off, was shown or hidden, or was
   // relabelled, or the request closed. Only requests the app answered with
-  // WREN_POPOVER_APP report this. See Wren_ReadContextMenu
+  // WREN_POPOVER_APP report this. See Wren_CopyContextMenu
   // (WrenContextMenus.h).
   WREN_CHANGE_CONTEXT_MENU = 35,
   // Some of Chromium's commands turned on or off for `browser`. Read again
@@ -169,7 +169,7 @@ typedef enum WrenChangeKind {
 } WrenChangeKind;
 
 // Bits of WrenChange.tab_fields.
-typedef enum WrenTabField {
+typedef enum WrenTabFields {
   WREN_TAB_FIELD_TITLE = 1u << 0,
   WREN_TAB_FIELD_URL = 1u << 1,
   // Loading started or stopped.
@@ -186,8 +186,8 @@ typedef enum WrenTabField {
   WREN_TAB_FIELD_GROUP = 1u << 6,
   // Chromium discarded the page to save memory, or loaded it again after.
   WREN_TAB_FIELD_DISCARDED = 1u << 7,
-  // 1u << 8 was WREN_TAB_FIELD_VIEW. A tab's view now stays the same for the
-  // whole life of the tab.
+  // 1u << 8 is unused. It reported a tab's view changing; a tab's view now
+  // stays the same for the whole life of the tab.
   //
   // The page's renderer crashed or was killed, or the tab loaded again after
   // it. See WrenTabState.crash.
@@ -228,7 +228,12 @@ typedef enum WrenTabField {
   WREN_TAB_FIELD_SHOWS_LOADING = 1u << 21,
   // WrenTabState.load_progress changed.
   WREN_TAB_FIELD_LOAD_PROGRESS = 1u << 22,
-} WrenTabField;
+  // An infobar came, went, changed, or was queued or shown. Read them again
+  // with Wren_CopyTabInfoBars (WrenInfoBars.h).
+  WREN_TAB_FIELD_INFOBARS = 1u << 23,
+  // WrenTabState.sign_in_with_apple or sign_in_with_apple_result changed.
+  WREN_TAB_FIELD_SIGN_IN_WITH_APPLE = 1u << 24,
+} WrenTabFields;
 
 // One change. Wren coalesces changes. Each on_changed call has at most one
 // record per Profile, Browser, tab, group, split, popover request, web view,

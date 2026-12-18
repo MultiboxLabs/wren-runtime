@@ -27,7 +27,7 @@
 #include "Wren.h"
 
 // The version of this header. Set WrenStartup.unstable_ui_version to it.
-#define WREN_UNSTABLE_UI_VERSION 5
+#define WREN_UNSTABLE_UI_VERSION 6
 
 #ifdef __cplusplus
 extern "C" {
@@ -104,7 +104,7 @@ WREN_API size_t Wren_CopySiteDeviceUIText(WrenBrowser* browser,
 typedef enum WrenExtensionsMessage {
   WREN_EXTENSIONS_MESSAGE_NONE = 0,
   // Extensions ask for access to the site. See
-  // Wren_GetExtensionRequestCount.
+  // WrenExtensionsSite.requests (WrenUI.h).
   WREN_EXTENSIONS_MESSAGE_REQUESTS = 1,
   // A change applies once the page reloads. See Wren_ReloadForExtensions.
   WREN_EXTENSIONS_MESSAGE_RELOAD = 2,
@@ -317,11 +317,12 @@ typedef enum WrenContentSettingAction {
 } WrenContentSettingAction;
 
 // Does one of the bubble's actions.
-WREN_API WrenResult Wren_ContentSettingAction(WrenBrowser* browser,
-                                              WrenPageToken page,
-                                              WrenContentSetting setting,
-                                              WrenContentSettingAction action,
-                                              size_t item);
+WREN_API WrenResult
+Wren_RunContentSettingAction(WrenBrowser* browser,
+                             WrenPageToken page,
+                             WrenContentSetting setting,
+                             WrenContentSettingAction action,
+                             size_t item);
 
 // --- Prompt data ------------------------------------------------------------
 
@@ -350,11 +351,11 @@ WREN_API size_t Wren_CopyPopoverUIText(WrenPopoverID popover,
 
 // Copies a language's name, from the list of source languages, or of target
 // languages if `target` is true.
-WREN_API size_t Wren_CopyTranslateLanguage(WrenPopoverID popover,
-                                           bool target,
-                                           size_t index,
-                                           char* buffer,
-                                           size_t size);
+WREN_API size_t Wren_CopyTranslateLanguageName(WrenPopoverID popover,
+                                               bool target,
+                                               size_t index,
+                                               char* buffer,
+                                               size_t size);
 
 // A permission request.
 
@@ -366,12 +367,6 @@ WREN_API size_t Wren_CopyPermissionUIText(WrenPopoverID popover,
                                           WrenUIText text,
                                           char* buffer,
                                           size_t size);
-
-// Copies the label of a toast's menu item, or "" for a separator.
-WREN_API size_t Wren_CopyToastMenuItemText(WrenPopoverID popover,
-                                           size_t index,
-                                           char* buffer,
-                                           size_t size);
 
 // --- Downloads (WrenDownloads.h) --------------------------------------------
 

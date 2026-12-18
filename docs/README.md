@@ -1,85 +1,87 @@
-# Wren Runtime guides
+# Wren Runtime Documentation
 
-These guides take you from a first window to a browser you can ship, built on Wren Runtime with the Swift SDK, the Rust SDK or the C API. They also cover adding web pages to an app that isn't a browser.
+Wren Runtime embeds Chromium's full browser layer in your app behind a C API, a Swift SDK, and a Rust SDK. You build and own the windows, tab strip, toolbar, and menus; Chromium handles tabs, Profiles, history, sessions, extensions, passwords, downloads, permissions, and DevTools.
 
-The examples are in Swift, and many show the same code in Rust. Each guide ends with a table of the names it uses in Swift, Rust and C.
+Examples throughout these guides are shown in Swift and Rust. Both SDKs wrap the same C API, and each public symbol's doc comment names the C symbol it wraps.
 
-## New to Wren Runtime
+## Start here
 
-Start with [Getting started](getting-started.md). It builds an app with one window showing a web page in a real Chromium tab, from three short files.
-
-Then read [How a Wren Runtime app works](app-model.md). It explains Profiles, Browsers, tabs and changes, which every other guide builds on. [Profiles and their data](profiles.md) goes further into Profiles: making them, clearing their data, and bringing data over from another browser.
-
-## Building a browser
-
-| Guide | What it shows |
+| Guide | What you will learn |
 | --- | --- |
-| [Windows and tabs](windows-and-tabs.md) | Showing tabs in your own windows under your own tab strip, with popups, DevTools, split tabs, side panels and full screen |
-| [Workspaces](workspaces.md) | One window that holds several complete browsers, such as workspaces for work and home, each with its own tabs and Profile |
-| [The browser's UI, piece by piece](ui-checklist.md) | Every piece of Chrome's UI, and whether you can reuse Chromium's or draw your own |
-| [A browser drawn in HTML](html-browser.md) | A browser whose whole window is one web page, over a small native host |
-| [Startup](startup.md) | Where your data lives, which main menu you get, and your name and logo in Chromium's own pages |
-| [Menus](menus.md) | The main menu and context menus, with Chrome's commands among yours, and a prompt before quitting |
-| [The keyboard](keyboard.md) | Your shortcuts in one list, Chrome's keys for its commands, and keys before or after the page |
-| [Extensions your app ships](extensions.md) | Extensions that come with your app, in the Profiles you choose |
+| [Getting started](getting-started.md) | Build, bundle, and run your first Wren Runtime app in Swift or Rust |
+| [How a Wren Runtime app works](architecture.md) | Process model, Profiles, Browsers, tabs, change notifications, and callback rules |
+| [Startup and configuration](startup-and-configuration.md) | Data directory, keychain, product branding, experimental DRM, passkeys and Sign in with Apple, default browser, quitting, and app updates |
 
-## Adding web pages to an app
+## Core browser features
 
-| Guide | What it shows |
+| Guide | What you will learn |
 | --- | --- |
-| [Web pages in an existing app](embedding.md) | What changes in your app, and which kind of page to use |
-| [Web views](web-views.md) | A page in your window that isn't a tab, such as a panel or a whole window of UI |
-| [Messages between a page and your app](messages.md) | A web view's page calling your code, and your code telling the page what changed |
-| [Views in a web view](views-in-web-views.md) | Tabs and side panels shown inside a web view's page |
-| [Handling a `<wren-view>`](wren-view.md) | Switching, resizing, animating and moving the elements that show tabs, without flicker |
-| [Anchors in a web view](anchors-in-web-views.md) | Chromium's bubbles opening from buttons your page draws |
-| [Your own URL schemes](schemes.md) | Pages served from your app's code and resources, at addresses such as `app://settings` |
+| [Profiles and data](profiles-and-data.md) | Persistent, ephemeral, and incognito Profiles, avatars, cookies, privacy settings, password manager, autofill, and importing from another browser |
+| [Windows and tabs](windows-and-tabs.md) | Creating and attaching Browsers, popups, DevTools, tab lifecycle, groups, splits, side panels, media controls, screenshots, fullscreen, and user agents |
+| [Navigation and sessions](navigation-and-sessions.md) | Tab navigation, intercepting navigations, routing new tabs and popups, session restore, persistent tab IDs, and recently closed tabs |
+| [Omnibox and autocomplete](omnibox.md) | Reading the address bar state, querying Chromium's autocomplete suggestions, match styles, favicons, and opening or deleting suggestions |
+| [Bookmarks and downloads](bookmarks-and-downloads.md) | Reading, searching, and editing bookmarks; tracking active downloads and history; running download actions and handling close/quit prompts |
+| [Extensions and native messaging](extensions-and-native-messaging.md) | Managing installed extensions, toolbar actions, shipping bundled and internal app extensions, Manifest V2 policy, and in-process native messaging |
+| [Custom URL schemes](custom-schemes.md) | Serving pages and assets from your app's code at addresses such as `app://settings` |
 
-## Shipping
+## Building your UI
 
-| Guide | What it shows |
+| Guide | What you will learn |
 | --- | --- |
-| [The `wren` command](wren-cli.md) | Bundling your executable into an app, signing it, and notarising it |
-| [Updating your app with Sparkle](updates.md) | Updates through Sparkle, with their progress on Chromium's About page |
-| [Before you ship](getting-started.md#before-you-ship) | What to set so Chromium's pages show your app's name instead of Chromium's |
+| [Toolbar, popovers, and prompts](toolbar-and-popovers.md) | Bubble anchors, page actions, content-setting icons, reusing or drawing Chromium's 14 popovers and toasts, and the unstable UI text header |
+| [Menus, commands, keyboard, and clipboard](menus-and-keyboard.md) | Main menu, Dock menu / Jump List, page and custom context menus, Chromium's 65 commands, shortcut list, low-level key interception, and clipboard |
+| [HTML UI and web views](html-ui-and-web-views.md) | Embedding non-tab web views, dev-server trusted origins, window dragging, transparency, scroll phases, experimental Liquid Glass, and web-view anchors |
+| [Page and app messaging](page-messaging.md) | Calling native code with `wren.invoke`, pushing events with `wren.on`, and reading dropped file paths with `wren.pathForFile` |
+| [Embedding tabs with `<wren-view>`](wren-view.md) | Placing live tabs and side panels inside HTML UI, switching tabs, flicker-free resizing, GPU snapshots, close animations, and keyboard focus |
 
-## Reference
+## Shipping and reference
 
-- [The C API](c-api.md) explains how the headers work, for apps in C or Objective-C, and for wrapping Wren Runtime in another language.
-- [Compatibility](compatibility.md) says what can change between releases, and how to move your app across each breaking change.
-- [This release](this-release.md) has the release notes: what's new, what breaks, what's fixed, and the known issues.
-- [What Wren Runtime can't do yet](limitations.md) lists the parts of Chrome that aren't available yet.
-
-The headers document every function in full. A release has them in its `include` folder.
-
-| Header | What's in it |
+| Guide | What you will learn |
 | --- | --- |
-| [`Wren.h`](../include/Wren.h) | The types every header shares, the versions, and work from other threads |
-| [`WrenStartup.h`](../include/WrenStartup.h) | Starting Wren Runtime, and its settings |
-| [`WrenChanges.h`](../include/WrenChanges.h) | The changes Wren Runtime reports |
-| [`WrenAppDelegate.h`](../include/WrenAppDelegate.h) | Your app's callbacks |
-| [`WrenBrowser.h`](../include/WrenBrowser.h) | Profiles, Browsers, full screen and side panels |
-| [`WrenTabs.h`](../include/WrenTabs.h) | Tabs, groups, a tab's view and DevTools |
-| [`WrenNavigation.h`](../include/WrenNavigation.h) | A tab's navigation, and asking your app about it |
-| [`WrenCapture.h`](../include/WrenCapture.h) | Pictures of a tab's page |
-| [`WrenSplitTabs.h`](../include/WrenSplitTabs.h) | Two tabs side by side |
-| [`WrenExtensions.h`](../include/WrenExtensions.h) | Extensions' buttons, the installed extensions, and your app's own |
-| [`WrenToolbar.h`](../include/WrenToolbar.h) | Where bubbles open from, page actions and site setting icons |
-| [`WrenDownloads.h`](../include/WrenDownloads.h) | Downloads, the download button, and the prompts before closing or quitting |
-| [`WrenUI.h`](../include/WrenUI.h) | Chromium's popovers, and the state behind them |
-| [`WrenUnstableUI.h`](../include/WrenUnstableUI.h) | Chrome's own sentences and bubble layouts, which can change in any release |
-| [`WrenPrompts.h`](../include/WrenPrompts.h) | Chromium's prompts and toasts as data, and your app's own toasts |
-| [`WrenOmnibox.h`](../include/WrenOmnibox.h) | The address field and its suggestions |
-| [`WrenBookmarks.h`](../include/WrenBookmarks.h) | A Profile's bookmarks |
-| [`WrenSession.h`](../include/WrenSession.h) | Restoring the last session, and closed tabs |
-| [`WrenSchemes.h`](../include/WrenSchemes.h) | Your own URL schemes |
-| [`WrenWebView.h`](../include/WrenWebView.h) | Web views, and messages with their pages |
-| [`WrenMenus.h`](../include/WrenMenus.h) | The main menu and context menus |
-| [`WrenClipboard.h`](../include/WrenClipboard.h) | Text and URLs on the system clipboard |
-| [`WrenApp.h`](../include/WrenApp.h) | Quitting and its warning, relaunching, your app's updates on Chromium's About page, and being the default browser |
+| [The `wren` CLI](wren-cli.md) | `wren install`, `wren bundle`, `wren-app.json`, signing, provisioning profiles, notarization, and packing extensions |
+| [The C API](c-api.md) | Using Wren Runtime from C, Objective-C, or C++, snapshot memory ownership, handles, error codes, and platform notes |
+| [Compatibility](compatibility.md) | Stability guarantees (core, unstable UI, experimental features), API versioning, and release migration steps |
+| [What Wren Runtime does not support yet](limitations.md) | Current platform limits and unsupported Chromium features |
+| [This release](this-release.md) | Release notes, Chromium version, fixes, and known issues |
 
-The Swift SDK and the Rust SDK cover every function in the headers. Each Swift and Rust item's comment names the C function it wraps, so a search for either name finds the other.
+## C header reference
 
-## Before you start
+The C headers in `include/` document every function, struct, default, error return, and threading contract in full. Including `Wren.h` pulls in all of them.
 
-Wren Runtime isn't at 1.0 yet. Your app runs only with the release it was built against, and a new release can change the API. [Compatibility](compatibility.md) lists every change that needs work in your app.
+| Header | Contents |
+| --- | --- |
+| [`Wren.h`](../include/Wren.h) | Shared types, error codes, `Wren_Free`, API version, and main-thread posting |
+| [`WrenStartup.h`](../include/WrenStartup.h) | `Wren_Main`, `WrenStartup`, branding, keychain, channel, and DRM |
+| [`WrenApp.h`](../include/WrenApp.h) | Quitting, relaunching, updates on About, Warn Before Quitting, and default browser |
+| [`WrenAppDelegate.h`](../include/WrenAppDelegate.h) | Application delegate callbacks and re-entrancy rules |
+| [`WrenChanges.h`](../include/WrenChanges.h) | Change notification kinds and records |
+| [`WrenProfile.h`](../include/WrenProfile.h) | Profiles, profile list, avatars, colors, clearing data, passwords, and autofill |
+| [`WrenHistory.h`](../include/WrenHistory.h) | Importing browsing history into a Profile |
+| [`WrenCookies.h`](../include/WrenCookies.h) | Reading, setting, deleting, and watching cookies; cookie settings |
+| [`WrenBrowser.h`](../include/WrenBrowser.h) | Browsers, window attachment, backgrounding, window requests, fullscreen, and side panels |
+| [`WrenTabs.h`](../include/WrenTabs.h) | Tabs, tab groups, tab media controls, tab views, and DevTools |
+| [`WrenSplitTabs.h`](../include/WrenSplitTabs.h) | Side-by-side split tabs |
+| [`WrenInfoBars.h`](../include/WrenInfoBars.h) | A tab's infobars: their text, icons, buttons, and links |
+| [`WrenCapture.h`](../include/WrenCapture.h) | Capturing PNG and JPEG screenshots of a tab's page, and reading or watching its colours |
+| [`WrenNavigation.h`](../include/WrenNavigation.h) | Tab navigation, `on_navigation`, and `on_open_tab` |
+| [`WrenSession.h`](../include/WrenSession.h) | Session restore, session exclusion, and recently closed tabs |
+| [`WrenUserAgent.h`](../include/WrenUserAgent.h) | Default user agent, per-site rules, per-tab overrides, and client hints |
+| [`WrenOmnibox.h`](../include/WrenOmnibox.h) | Location bar state and omnibox autocomplete |
+| [`WrenBookmarks.h`](../include/WrenBookmarks.h) | Profile bookmark tree, search, and editing |
+| [`WrenDownloads.h`](../include/WrenDownloads.h) | Active downloads, download history, download button, and cancel prompts |
+| [`WrenExtensions.h`](../include/WrenExtensions.h) | Installed extensions, toolbar actions, bundled/internal extensions, and native messaging |
+| [`WrenToolbar.h`](../include/WrenToolbar.h) | Bubble anchors, page actions, and content-setting icons |
+| [`WrenUI.h`](../include/WrenUI.h) | Popover requests, stable popover state/actions, zoom, find, and QR code rendering |
+| [`WrenPrompts.h`](../include/WrenPrompts.h) | Passwords, save address, save card, translate, permission prompts, and toasts |
+| [`WrenUnstableUI.h`](../include/WrenUnstableUI.h) | Unstable Chrome localized UI strings and Chrome-specific bubble layouts |
+| [`WrenCommands.h`](../include/WrenCommands.h) | Running and observing Chromium's 65 browser commands |
+| [`WrenMenus.h`](../include/WrenMenus.h) | Main menu and Dock menu / Jump List |
+| [`WrenContextMenus.h`](../include/WrenContextMenus.h) | Custom context menus and Chromium's page context menus |
+| [`WrenKeyboard.h`](../include/WrenKeyboard.h) | Shortcut list, default shortcuts, and page key interception |
+| [`WrenClipboard.h`](../include/WrenClipboard.h) | Reading and writing text and URLs on the system clipboard |
+| [`WrenSchemes.h`](../include/WrenSchemes.h) | App-owned URL schemes and request handlers |
+| [`WrenWebView.h`](../include/WrenWebView.h) | Web views, `<wren-view>`, messaging, dragging, scroll phases, and experimental Liquid Glass |
+
+## Pre-1.0 note
+
+Wren Runtime is pre-1.0. Your app links against a specific release and runs only with that release's framework. Check [Compatibility](compatibility.md) before upgrading to a newer version.

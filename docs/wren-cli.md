@@ -1,11 +1,12 @@
-# The `wren` command
+# The `wren` CLI
 
-`wren` gets the Wren Runtime release your app is built with, and turns your compiled executable into a Mac app with Chromium inside it, signed and ready to notarise. It's a single executable with nothing else to install. Each release comes with it as `bin/wren`, and any release's `wren` works with the others.
+`wren` is a standalone command-line tool that installs Wren Runtime releases, packages your compiled app (a signed `.app` bundle on macOS, a signed app folder on Windows), notarizes builds with Apple, and packs Chrome `.crx` extensions. Every release ships it at `bin/wren` (`bin/wren.exe` on Windows), and any version of `wren` can install and bundle other releases.
 
 ```text
 wren --version
-wren install [--manifest PATH]
+wren install [--manifest PATH] [--arch arm64|x64]
 wren bundle --executable PATH --manifest PATH --output PATH [--framework PATH] [--identity NAME] [--template PATH] [--incremental]
+wren bundle --dll PATH --manifest PATH --output PATH [--library PATH...] [--runtime PATH] [--identity CERT | --sign-command COMMAND] [--timestamp-url URL]
 wren notarize PATH --keychain-profile NAME
 wren notarize PATH --key FILE --key-id ID [--issuer UUID]
 wren pack-extension FOLDER --key FILE [--new-key] --output PATH
@@ -13,58 +14,83 @@ wren extension-id PATH
 wren help
 ```
 
-This page is the reference for each command. [Getting started](getting-started.md) shows them in use with a first app.
+For a step-by-step walkthrough using these commands, see [Getting started](getting-started.md).
 
 ## Installing `wren`
+
+On macOS:
 
 ```sh
 curl -fsSL https://wrenbrowser.com/runtime/cli/install.sh | sh
 ```
 
-The script installs the newest release's `wren` into `~/.local/bin`, after checking it against the release's `SHA256SUMS`. It tells you if that folder isn't on your `PATH`. Releases come from the public repository `MultiboxLabs/wren-runtime`.
+On Windows, in PowerShell:
 
-| Variable | What it changes |
+```powershell
+irm https://wrenbrowser.com/runtime/cli/install.ps1 | iex
+```
+
+The installer downloads the latest release's `wren` for this machine (Apple silicon, Intel, or Windows x64) from `MultiboxLabs/wren-runtime`, verifies its checksum against `SHA256SUMS`, and places it in `~/.local/bin` on macOS or `%LOCALAPPDATA%\Programs\Wren` on Windows. Intel Macs and Windows have releases from 0.8.0.
+
+| Environment variable | Effect |
 | --- | --- |
-| `WREN_VERSION` | Installs that release's `wren`, such as `0.7.0`, instead of the newest |
-| `WREN_INSTALL_DIR` | Installs into that folder instead of `~/.local/bin` |
-| `WREN_RELEASES_URL` | Downloads from a mirror of the releases page instead of GitHub |
+| `WREN_VERSION` | Install a specific release version (for example 0.8.0) instead of the latest |
+| `WREN_INSTALL_DIR` | Install into a custom directory instead of the default |
+| `WREN_RELEASES_URL` | Download releases from a custom mirror URL instead of GitHub |
 
-## What's in a release
+## Release layout
 
-| Path | What it is |
+Each release has a package per target, `wren-runtime-<version>-<target>`: `mac-arm64` for Apple silicon Macs, `mac-x64` for Intel Macs, and `windows-x64`. Every package contains:
+
+| Path | Contents |
 | --- | --- |
-| `Wren Framework.framework` | Chromium, with Wren Runtime inside. `wren bundle` copies it into your app. |
-| `wren-swift` | The Swift SDK, the package `Wren`, with `CWren`, the C API underneath it |
-| `wren-rust` | The Rust SDK, the crate `wren`, with `wren::sys`, the C API underneath it |
-| `include` | The C headers, with a module map |
-| `page` | `wren.d.ts`, the TypeScript types for a web view's page |
-| `bin/wren` | This command |
-| `docs`, `README.md`, `AGENTS.md` | These guides, and the release's introductions for people and for coding agents |
-| `samples` | The two sample browsers' source |
-| `app-template` | What `wren bundle` builds each app from |
-| `LICENSES` | The licences and notices to ship with your app |
-| `release.json` | Which build this is |
+| `wren-rust/` | Rust SDK (`wren` crate and `wren::sys` bindgen bindings) |
+| `include/` | C API headers (`Wren.h` and subheaders) with Clang module map |
+| `page/wren.d.ts` | TypeScript declarations for `wren`, `<wren-view>`, and scroll phases |
+| `bin/wren` | The `wren` CLI binary (`bin/wren.exe` on Windows) |
+| `docs/`, `README.md`, `AGENTS.md` | Guides and coding-agent reference |
+| `samples/` | Native Swift (`wren-sample`) and HTML/Rust (`wren-web-sample`) sample browsers |
+| `LICENSES/` | Open-source notices to ship with your app |
+| `release.json` | Release version, Chromium version, API versions (matches `Wren_GetVersionInfo`), and the package's target |
 
-`Wren_GetVersionInfo` reports the same build as `release.json` while your app runs. The release itself isn't signed, and `wren bundle` signs your app when it makes it.
+A macOS package also holds:
+
+| Path | Contents |
+| --- | --- |
+| `Wren Framework.framework` | Prebuilt Chromium framework with Wren Runtime (`wren bundle` embeds it in your app) |
+| `wren-swift/` | Swift SDK (`Wren` package and `CWren` C module) |
+| `app-template/` | Base `Info.plist` and Chromium localized strings used by `wren bundle` |
+
+The Windows package holds instead:
+
+| Path | Contents |
+| --- | --- |
+| `runtime/` | Chromium's executable, `chrome.dll`, and the files they load (`wren bundle` copies them into your app) |
+| `lib/chrome.dll.lib` | The import library a Rust or C app's DLL links against |
+| `bin/wren_stamp_app.exe` | Writes your app's name, version information, and icon into its executable (`wren bundle` runs it) |
 
 ## `wren install`
 
-Run it in your project's folder, beside its `wren-app.json`:
+Run `wren install` in your project directory beside `wren-app.json`:
 
-1. It reads the release the manifest names, such as `"wren": "0.7.0"`.
-2. If that release isn't on this Mac yet, it downloads its zip and `SHA256SUMS` from `MultiboxLabs/wren-runtime`, and refuses a zip that doesn't match.
-3. It unpacks the release into `~/.wren/runtimes/<version>`, or `$WREN_RUNTIMES/<version>` when that's set, such as for a CI cache.
-4. It links `.wren/runtime` in your project to that release, and keeps `.wren` out of git.
+1. Reads the `"wren"` version from `wren-app.json` (for example `"0.8.0"`).
+2. Downloads this machine's package of that release and verifies it against `SHA256SUMS`, if it is not cached locally yet.
+3. Extracts it into `~/.wren/runtimes/<version>/<target>` (or `$WREN_RUNTIMES/<version>/<target>` if set, useful for CI caches; `%USERPROFILE%\.wren\runtimes` on Windows).
+4. Links `.wren/runtime` in your project to that package (a symlink on macOS, a junction on Windows, which needs no Developer Mode) and ensures `.wren` is gitignored.
 
-It needs no sign-in. When there's a GitHub token, in `GH_TOKEN` or `GITHUB_TOKEN`, or from the GitHub CLI's sign-in, it uses it. Without one, GitHub allows 60 requests an hour from an address, and `wren install` makes three for each release.
+On a Mac, `wren install --arch x64` (or `--arch arm64`) also installs the other Mac's package and links it as `.wren/runtime-mac-x64` (or `.wren/runtime-mac-arm64`), so a project can build its app for both. `wren bundle` takes the framework matching the executable's architecture.
 
-Your build files point at `.wren/runtime`. `Package.swift` depends on `.wren/runtime/wren-swift`, `Cargo.toml` on `.wren/runtime/wren-rust`, and a C build compiles with `-I .wren/runtime/include -F .wren/runtime`. To move to another release, change `"wren"` in the manifest and run `wren install` again.
+No GitHub login is required. If `GH_TOKEN`, `GITHUB_TOKEN`, or `gh` CLI authentication is available, `wren install` uses it to avoid GitHub's 60 requests/hour unauthenticated rate limit.
 
-Because git ignores `.wren`, search tools that skip ignored files won't find the release. Its guides are in `.wren/runtime/docs`, and its headers in `.wren/runtime/include`.
+Point your build files at `.wren/runtime/wren-swift` (`Package.swift`), `.wren/runtime/wren-rust` (`Cargo.toml`), or `-I .wren/runtime/include -F .wren/runtime` (C/Objective-C; on Windows, `-I .wren/runtime/include` and `.wren/runtime/lib/chrome.dll.lib`). To switch releases, update `"wren"` in `wren-app.json` and run `wren install` again.
+
+To build an Intel Mac app on an Apple silicon Mac, run `wren install --arch x64`, then build for `x86_64`: `rustup target add x86_64-apple-darwin` and `cargo build --target x86_64-apple-darwin` for Rust (the `wren` crate links the package at `.wren/runtime-mac-x64` when it builds for `x86_64`), or `swift build --triple x86_64-apple-macosx13.0` for Swift. `wren bundle` then takes the Intel framework for the Intel executable. An Intel Mac app runs under Rosetta on Apple silicon.
 
 ## `wren bundle`
 
-`swift build` or `cargo build` makes an executable, not an app. A Wren Runtime app also needs Chromium's framework inside its bundle, helper apps for Chromium's child processes, and a signature that macOS accepts for all of it. `wren bundle` makes all of that:
+On macOS, `wren bundle` makes a `.app` from your executable; on Windows, an app folder from your DLL ([Bundling on Windows](#bundling-on-windows)).
+
+Compiling with `swift build` or `cargo build` produces a bare executable, which cannot launch standalone because it loads `Wren Framework.framework` from `../Frameworks` and requires Chromium's helper apps and valid macOS code signatures. `wren bundle` assembles and signs the complete `.app`:
 
 ```sh
 wren bundle \
@@ -73,23 +99,21 @@ wren bundle \
   --output MyBrowser.app
 ```
 
-| Option | What it does |
+| Flag | Description |
 | --- | --- |
-| `--executable PATH` | Your app's compiled executable. Required. |
-| `--manifest PATH` | Your app's manifest, `wren-app.json`, described below. Required. |
-| `--output PATH` | The `.app` to make. If it exists, it's replaced. Required. |
-| `--framework PATH` | Which `Wren Framework.framework` to use. By default, the release linked at `.wren/runtime`, which must be the one the manifest names. Without a release in the manifest, the release `wren` came from. |
-| `--identity NAME` | A `codesign` identity to sign with. By default, `-`, an ad hoc signature. |
-| `--template PATH` | The folder with Chromium's app `Info.plist` and localised strings. By default, the release's `app-template`. |
-| `--incremental` | Keep the bundle when only the executable or resources changed, and sign only the app. Ad hoc only. See [While you develop](#while-you-develop). |
+| `--executable PATH` | Compiled app binary (required) |
+| `--manifest PATH` | Path to `wren-app.json` (required) |
+| `--output PATH` | Destination `.app` path; replaced if it already exists (required) |
+| `--framework PATH` | Custom `Wren Framework.framework` path (defaults to the linked release's for the executable's architecture, `.wren/runtime` or `.wren/runtime-mac-x64`/`-mac-arm64`, when the manifest names a release, else the one in the release `wren` came from) |
+| `--identity NAME` | `codesign` signing identity (defaults to `-` for ad hoc signing) |
+| `--template PATH` | Custom Chromium app template folder (defaults to the release's `app-template/`) |
+| `--incremental` | Fast dev rebuild: reuses the existing bundle when only the executable or resources changed (ad hoc only) |
 
-It prints `Bundled <path>` and exits 0. The bundle has already passed `codesign --verify --deep --strict`.
+On success, `wren bundle` verifies the bundle with `codesign --verify --deep --strict` and prints `Bundled <path>`.
 
-Your executable has to stay at `MyBrowser.app/Contents/MacOS`, because it loads the framework from `../Frameworks`. On its own, outside the bundle, it won't start.
+### Fast incremental bundles during development
 
-### While you develop
-
-A full bundle takes 2 to 3 seconds. With `--incremental`, `wren bundle` keeps the bundle at `--output` when only the executable or the resources changed since the last `--incremental` bundle there. It copies them in and signs only the app, in under half a second, and the result is the same, file for file, as a fresh bundle.
+Pass `--incremental` during local development to update the executable/resources and re-sign only the top-level app in under half a second (avoiding both a 2 to 3 second full copy and macOS's first-launch scan of brand-new bundles):
 
 ```sh
 swift build && wren bundle --incremental \
@@ -97,19 +121,11 @@ swift build && wren bundle --incremental \
   --manifest wren-app.json --output MyBrowser.app
 ```
 
-A second line says what it did:
+`wren bundle --incremental` falls back to a full bundle automatically whenever the framework, template, manifest, icon, embedded frameworks, or `wren` binary changes. It caches lightweight bundle metadata in `~/Library/Caches/dev.multibox.wren-runtime.cli/bundles`. Using `--incremental` with a real `--identity` exits with status 2 so distribution builds are always created clean.
 
-- `Signed only the app`, when the executable or a resource changed.
-- `Nothing changed`.
-- `Bundled in full:`, with the reason. It bundles in full when there's no app at `--output`, or the last bundle there was made without the flag. It also bundles in full when the framework, its template, the manifest, the icon, your app's own frameworks or `wren` itself changed, when the app was signed again or changed since, or when a resource with the same name as one of Chromium's, such as an `.lproj` folder, changed.
+### The manifest (`wren-app.json`)
 
-It keeps a small record of each bundle in `~/Library/Caches/dev.multibox.wren-runtime.cli/bundles`, never in the app. It compares frameworks by each file's size and time, as `make` does, not by content. `--incremental` with any `--identity` other than `-` exits with status 2, because a bundle signed for distribution is always made fresh, so the bundle you notarise is the one you checked.
-
-An incremental bundle also starts faster. macOS scans a bundle it hasn't seen before when it first starts, which took about 4 seconds with a development build's framework. A bundle made again from scratch at the same path gets scanned again, and an incremental one doesn't.
-
-### The manifest
-
-`wren-app.json` describes your app. Relative paths start from the manifest's folder.
+Relative paths in `wren-app.json` resolve from the manifest's directory:
 
 ```json
 {
@@ -118,8 +134,9 @@ An incremental bundle also starts faster. macOS scans a bundle it hasn't seen be
   "bundleId": "com.example.mybrowser",
   "version": "1.2.0",
   "build": "42",
-  "icon": "AppIcon.png",
+  "icon": { "mac": "AppIcon.icon", "windows": "AppIcon.png" },
   "copyright": "Copyright 2026 Example Ltd.",
+  "company": "Example Ltd.",
   "urlSchemes": [
     "mybrowser",
     { "name": "Web site URL", "schemes": ["http", "https"] }
@@ -145,195 +162,175 @@ An incremental bundle also starts faster. macOS scans a bundle it hasn't seen be
   "infoPlist": {
     "SUFeedURL": "https://example.com/appcast.xml"
   },
-  "wren": "0.7.0"
+  "wren": "0.8.0"
 }
 ```
 
-| Field | Required | What it is |
+| Field | Required | Description |
 | --- | --- | --- |
-| `name` | Yes | The executable's name in the bundle, and `CFBundleName`. The helper apps' names start with it. It's a file name, and can't end in " Helper" or ")". |
-| `bundleId` | Yes | Your app's bundle ID, in reverse-DNS form. The helpers' IDs are made from it. |
-| `displayName` | No | The name macOS shows. By default, `name`. |
-| `version` | No | `CFBundleShortVersionString`. By default, `1.0`. |
-| `build` | No | `CFBundleVersion`. By default, `version`. |
-| `icon` | No | Your app's icon, for the Dock, Finder and notifications. An Icon Composer `.icon`, or a square PNG of 1024 pixels. Without it, the app has macOS's generic icon. See [The icon](#the-icon). |
-| `copyright` | No | `NSHumanReadableCopyright`. |
-| `urlSchemes` | No | URL schemes macOS can send your app. None by default, so macOS doesn't offer your app for web links. See below. |
-| `documentTypes` | No | File types your app opens. None by default. See below. |
-| `importedTypes`, `exportedTypes` | No | File types your app opens that macOS may not know, such as WebM, and types your app owns. See below. |
-| `usageDescriptions` | No | The text of macOS's permission prompts, by `Info.plist` key, instead of Chromium's. Each key ends in `UsageDescription`. |
-| `entitlements` | No | Your app's entitlements, instead of Chrome's. See [Signing](#signing). |
-| `provisioningProfile` | No | A provisioning profile, for entitlements Apple grants. See [Restricted entitlements](#restricted-entitlements-and-a-provisioning-profile). |
-| `resources` | No | Files and folders to copy into `Contents/Resources`. |
-| `frameworks` | No | Frameworks your executable links, such as Sparkle, copied into `Contents/Frameworks` and signed with the app. |
-| `infoPlist` | No | Keys to add to the app's `Info.plist`, such as Sparkle's feed. It can't set a key that another field writes, or a usage description. |
-| `wren` | No | The Wren Runtime release your app is built with, which `wren install` links and `wren bundle` takes the framework from. |
+| `name` | Yes | Executable name and `CFBundleName` (cannot end in `" Helper"` or `")"`) |
+| `bundleId` | Yes | Reverse-DNS bundle ID (Chromium helper IDs derive from this) |
+| `displayName` | No | User-visible app name (defaults to `name`) |
+| `version` | No | `CFBundleShortVersionString`, and the product version on Windows (defaults to `"1.0"`) |
+| `build` | No | `CFBundleVersion`, and the file version on Windows (defaults to `version`) |
+| `icon` | No | The app's icon: one path for every platform, or `{ "mac": ..., "windows": ... }` (see [App icons](#app-icons)) |
+| `copyright` | No | `NSHumanReadableCopyright`, and the copyright on Windows |
+| `company` | No | The company name in the executable's version information (Windows only) |
+| `urlSchemes` | No | URL schemes macOS can route to your app (see below) |
+| `documentTypes` | No | File types your app can open (see below) |
+| `importedTypes`, `exportedTypes` | No | Custom Uniform Type Identifier declarations (see below) |
+| `usageDescriptions` | No | Custom macOS permission prompt strings (keys must end in `UsageDescription`) |
+| `entitlements` | No | Override Chrome's default app entitlements (array of keys or key-value object) |
+| `provisioningProfile` | No | `.provisionprofile` path for restricted Apple entitlements |
+| `resources` | No | Files or folders copied into `Contents/Resources`, or beside the executable on Windows |
+| `frameworks` | No | Extra frameworks (such as `Sparkle.framework`) copied into `Contents/Frameworks` and signed |
+| `infoPlist` | No | Additional `Info.plist` keys (cannot override keys managed by other manifest fields) |
+| `wren` | No | Wren Runtime release version used by `wren install` and `wren bundle` |
 
-A field of the wrong type, or a `name` or `bundleId` that can't be used, stops the command with a message that names it.
+On Windows, `wren bundle` uses `name`, `displayName`, `version`, `build`, `copyright`, `company`, `icon`, `resources`, and `wren`; the other fields are macOS's, though `bundleId` is still required and checked.
 
 ### URL schemes and file types
 
-- **`urlSchemes`** lists schemes and URL types. Schemes given as strings go in one URL type, named `<bundleId>.url`. An object, `{ "name", "schemes" }`, is a URL type of its own, such as "Web site URL" for `http` and `https`, which a browser needs. A scheme can be in only one URL type.
-- **`documentTypes`** lists uniform type identifiers and document types. A string is a type your app opens as a viewer. An object, `{ "types", "name", "role" }`, is a document type of one or more types, where `name` and `role` are optional. `role` is `Viewer`, the default, `Editor`, `Shell` or `None`.
-- **`importedTypes` and `exportedTypes`** declare uniform types, imported when another app owns the type, and exported when yours does. Each is `{ "identifier", "conformsTo", "description", "extensions", "mimeTypes" }`, where `conformsTo` lists at least one type and the last three are optional. A type is either imported or exported, not both. A document type macOS may not know, such as `org.webmproject.webm`, only opens in your app once it's declared.
+- `urlSchemes`: Strings are grouped into a single URL type named `<bundleId>.url`. Objects (`{ "name", "schemes" }`) create named URL types (browsers need `["http", "https"]` to be selectable as the default browser). Each scheme may appear once.
+- `documentTypes`: Strings register a UTI as `"Viewer"`. Objects accept `{ "types", "name"?, "role"? }` where `role` is `"Viewer"` (default), `"Editor"`, `"Shell"`, or `"None"`.
+- `importedTypes` / `exportedTypes`: Declare UTIs macOS does not know built-in (`{ "identifier", "conformsTo", "description"?, "extensions"?, "mimeTypes"? }`). A UTI cannot be both imported and exported.
 
-These become `CFBundleURLTypes`, `CFBundleDocumentTypes`, `UTImportedTypeDeclarations` and `UTExportedTypeDeclarations`, which `infoPlist` can't set.
+### App icons
 
-### The icon
+`icon` is one path for every platform, or an object naming each platform's: `{ "mac": "AppIcon.icon", "windows": "AppIcon.png" }`. A platform the object leaves out keeps Chromium's icon. An Icon Composer `.icon` is macOS's alone, so a single `.icon` leaves Windows with Chromium's icon, and `wren bundle` says so.
 
-- **An Icon Composer `.icon`** is what macOS 26 and later draw in their own style, with the light, dark, clear and tinted looks Icon Composer shows. `wren bundle` compiles it with Xcode's `actool` into an asset catalog and an `.icns` for older versions of macOS. The `.icns` takes the icon's file name, so `MyBrowser.icon` becomes `MyBrowser.icns`. Compiling it needs Xcode 26 or later, not only the Command Line Tools.
-- **A PNG** is scaled to every size of an `.icns`, with tools every Mac has. macOS 26 shows it as it is, on its standard backing shape, without the layered looks.
+On macOS:
 
-Either way, the icon also goes to the Alerts helper, which is where macOS takes the icon of an alert-style notification from.
+- **Icon Composer icons (macOS 26+):** An `.icon` file is compiled via Xcode's `actool` into an asset catalog supporting light, dark, clear, and tinted icon styles plus an `.icns` fallback for older macOS versions. Requires full Xcode 26+.
+- **1024x1024 PNG:** Scaled into an `.icns` using built-in macOS tools (no Xcode app required).
 
-Compiling an icon takes about a second, so `wren bundle` keeps the 16 most recently used compiled icons in `~/Library/Caches/dev.multibox.wren-runtime.cli/icons`. It reuses one while the icon file, your app's minimum macOS version and the compiling tools stay the same. You can delete the folder at any time.
+In both cases, the icon is also applied to Chromium's Alerts helper so alert-style notifications show your app's icon. Compiled icons are cached (up to 16 entries) in `~/Library/Caches/dev.multibox.wren-runtime.cli/icons`.
 
-### What's in the bundle
+On Windows, the icon is a `.ico`, used as it is, or a square PNG, which `wren bundle` scales to Windows' icon sizes from 8 to 256 pixels. It goes into the app's executable, where Explorer, the taskbar, jump lists, and the windows Chromium opens (such as Picture in Picture) find it. Your own windows show it by loading the executable's `IDR_MAINFRAME` icon (`LoadImageW` with the executable's module).
 
-- **The framework,** copied to `Contents/Frameworks/Wren Framework.framework`.
-- **Helper apps named after your app,** inside the framework, which Chromium starts its processes from: `<name> Helper`, `<name> Helper (Renderer)`, `<name> Helper (GPU)` and `<name> Helper (Alerts)`, and the same four with `Aperitif` in the parentheses. Their bundle IDs start with your `bundleId`. The Alerts helpers take your display name and icon, which macOS shows on alert-style notifications.
-- **`Info.plist`,** from Chromium's, with your app's identity and your `infoPlist` keys. Chromium's URL types, document types and type declarations are removed, so your app claims only what the manifest lists. Don't remove the key `WrenHelperName`, which tells the framework where the helpers are.
-- **Permission prompt text in every language Chromium has,** with your display name in place of "Chromium". Chromium picks its UI language from these folders, so they're all kept. A description in the manifest replaces that key's text in every language.
-- **Your icon,** as `app.icns` from a PNG, or an asset catalog and an `.icns` from an Icon Composer icon.
-- **Your own frameworks,** from `frameworks`, beside Wren Runtime's in `Contents/Frameworks`.
+### Inside the bundle
 
-### Signing
+`wren bundle` embeds `Wren Framework.framework` in `Contents/Frameworks/`, renames Chromium's child helper apps (`<name> Helper`, Renderer, GPU, Alerts, and their Aperitif variants) with your `bundleId`, strips Chromium's default URL/document claims from `Info.plist`, replaces `"Chromium"` with your `displayName` across Chromium's localized permission strings, and preserves `WrenHelperName` (do not remove that key).
 
-`wren bundle` signs everything from the inside out, as Chrome's own signing does: the libraries and helpers first, then the framework, then the app. Your own frameworks are signed the way Sparkle's documentation asks. Each bundle or executable nested in one is signed before what holds it, with the hardened runtime, its existing entitlements and its own bundle ID.
+### Signing and restricted entitlements
 
-|  | Ad hoc, the default | Developer ID |
+`wren bundle` signs nested binaries, helpers, frameworks, and the app from the inside out with Hardened Runtime enabled:
+
+| Property | Ad hoc (`-`, default) | Developer ID |
 | --- | --- | --- |
-| Hardened runtime | On | On |
-| Library validation | Off, because there's no team to compare | On, except for the Renderer and GPU helpers |
-| Renderer and GPU helpers | `allow-jit` | `allow-jit` |
-| Added for development | `disable-library-validation`, and `get-task-allow` for debuggers | Nothing |
-| Timestamp | None | From Apple's timestamp server, which needs a network |
-| Runs on | The Mac that made it | Any Mac, once notarised |
+| Hardened Runtime | On | On |
+| Library Validation | Off (adds `disable-library-validation` and `get-task-allow`) | On (except Renderer/GPU helpers) |
+| Renderer & GPU helpers | `allow-jit` | `allow-jit` |
+| Apple timestamp | None | Required (needs network) |
+| Runs on | Local Mac only | Any Mac once notarized |
 
-Your app's entitlements are Chrome's unless you give your own: audio input, Bluetooth, camera, printing, USB, location and the photo library. They let Chromium ask macOS for those when a site asks the person, and grant nothing by themselves.
+By default, the app receives Chrome's standard device entitlements (camera, microphone, Bluetooth, printing, USB, location, photo library) so macOS can prompt the user when sites ask. Setting `entitlements` in `wren-app.json` replaces those on the main app (helpers keep theirs).
 
-The manifest's `entitlements` replace Chrome's, on the app only. The helpers and your own frameworks keep theirs. Give a list of keys, each set to true, or an object of keys and their values:
+Because ad hoc signatures change on every build, use `keychain: .mock` during development and `keychain: .system` with a fixed `keychainName` for Developer ID builds (see [Data directory and keychain](startup-and-configuration.md#data-directory-and-keychain)).
 
-```json
-"entitlements": {
-  "com.apple.security.device.camera": true,
-  "com.apple.security.application-groups": ["group.com.example.mybrowser"]
-}
+#### Provisioning profiles
+
+Entitlements outside `com.apple.security.*` (such as keychain access groups, or `com.apple.developer.web-browser.public-key-credential`, which passkeys in iCloud Keychain and Sign in with Apple's sheet need) require a macOS provisioning profile from Apple Developer. Add `"provisioningProfile": "MyBrowser.provisionprofile"` to `wren-app.json`:
+
+- **Developer ID builds:** Embeds `Contents/embedded.provisionprofile`, adds `com.apple.application-identifier` and `com.apple.developer.team-identifier`, and validates before writing that the profile matches your bundle ID, certificate, expiry, and every restricted entitlement.
+- **Ad hoc builds:** Strips the profile and restricted entitlements (printing what was omitted) so one manifest works for both local dev and release.
+
+## Bundling on Windows
+
+On Windows, your app is a DLL exporting `WrenAppMain` (`wren::app_main!` in Rust). `wren bundle --dll` makes the folder your users run:
+
+```powershell
+wren bundle --dll target\release\my_browser.dll --manifest wren-app.json --output MyBrowser
 ```
 
-An ad hoc signature changes with every build, so macOS asks again for anything it remembers by signature, the Keychain above all. Use the mock keychain while you develop, and the system keychain in a build signed with a Developer ID. See [Startup](startup.md#how-cookies-and-passwords-are-encrypted).
+| Flag | Description |
+| --- | --- |
+| `--dll PATH` | Your app's DLL (required) |
+| `--manifest PATH` | Path to `wren-app.json` (required) |
+| `--output PATH` | The folder to make; replaced if it already exists (required) |
+| `--library PATH` | Another DLL your DLL loads, put beside it; repeatable |
+| `--runtime PATH` | Wren Runtime's `runtime/` folder (defaults to `.wren/runtime`'s when the manifest names a release, else that of the release `wren` came from) |
+| `--identity CERT` | Sign with this certificate from your certificate store, by SHA-1 thumbprint or subject name, using `signtool` |
+| `--sign-command COMMAND` | Or sign with your own command, run by `cmd.exe`: `{files}` is every file to sign, quoted, and `{file}` runs it once for each |
+| `--timestamp-url URL` | The RFC 3161 timestamp server for `signtool` (DigiCert's unless given) |
 
-### Restricted entitlements and a provisioning profile
+The folder holds `<name>.exe`, your DLL, Wren Runtime's files, and your manifest's `resources`. The executable is Wren Runtime's, renamed for your app, with your `displayName`, `company`, `version`, `build`, `copyright`, and icon written into it, which Explorer's file properties and Task Manager show.
 
-macOS launches an app with some entitlements only if a provisioning profile in it grants them. Passkeys in a browser, `com.apple.developer.web-browser.public-key-credential`, need one, and so do keychain access groups. `wren bundle` treats every entitlement outside `com.apple.security.` this way. Make the profile in your Apple Developer account, for your bundle ID and your certificate, and name it in the manifest:
+Without `--identity` or `--sign-command`, the folder is unsigned, as an ad hoc macOS bundle is for local use. Signing signs every executable and DLL in the folder that has no valid signature yet, after everything is in place (Microsoft's own signed DLLs keep their signature). `--identity` needs `signtool` from the Windows SDK. A cloud or hardware signing service fits `--sign-command`, for example `--sign-command "my-signer sign {files}"`.
 
-```json
-"provisioningProfile": "MyBrowser.provisionprofile"
-```
+### Installers and the sandbox's read access
 
-- **Signed with an identity,** the bundle holds the profile at `Contents/embedded.provisionprofile`. The app also gets `com.apple.application-identifier` and `com.apple.developer.team-identifier` from the profile, as Xcode adds them. If the manifest gives either, it must match the profile.
-- **Signed ad hoc,** the bundle leaves out the profile and every entitlement that needs one, and `wren bundle` prints what it left out. The app launches without them, so one manifest works for development and release.
+`wren bundle` makes a folder, not an installer. Ship the folder as a zip, or wrap it in the installer of your choice (Inno Setup, WiX, MSIX).
 
-Before it writes anything, `wren bundle` refuses a bundle macOS wouldn't launch, and says why. That covers restricted entitlements without a profile, and a profile that doesn't grant an entitlement with the manifest's value, is for another bundle ID or another certificate, has expired, or isn't for macOS. A profile value ending in `*` grants every value that starts with what comes before it, and a list is granted when each item is.
+Chromium runs some of its processes, such as the network service and the one that plays protected media, in AppContainer sandboxes, which can read the app's folder only if the folder grants two capabilities, `chromeInstallFiles` and `lpacChromeInstallFiles`, read and execute. Chrome's installer grants them, and `wren bundle` grants them on the folder it makes. Files copied, unzipped, or installed elsewhere take their new folder's access instead:
 
-It finds your identity's certificate the way `codesign` does, among the identities `security find-identity -v -p codesigning` lists, by its SHA-1 or part of its name. If none or several match, it stops and says so, and a SHA-1 picks one.
+- **Program Files:** grants every AppContainer read and execute already, so an installer that puts the app there needs to do nothing.
+- **A folder of the user's own** (an app unzipped into Downloads, or installed under `%LOCALAPPDATA%\Programs`): at startup, the app checks whether the sandbox can read its folder, and grants the two capabilities on it if not. It does so only on a folder that is the app's own, never on a drive's root or a folder shared with other files (Downloads, Desktop, Documents, the temp folder), nor on a network or read-only drive.
+- **Anywhere else, or in an installer:** grant both yourself, for example `icacls "<folder>" /grant "*S-1-15-3-1024-3424233489-972189580-2057154623-747635277-1604371224-316187997-3786583170-1043257646:(OI)(CI)(RX)" "*S-1-15-3-1024-2302894289-466761758-1166120688-1039016420-2430351297-4240214049-4028510897-3317428798:(OI)(CI)(RX)"`.
 
-An app with several release channels keeps a manifest for each, so each names its own profile.
+If the sandbox can't read the folder, Chromium runs the network service unsandboxed and protected media fails to play, and the app logs why.
+
+### The C runtime
+
+Wren Runtime's own files need nothing beyond Windows. A Rust DLL built with the defaults, or a C or C++ DLL built with `/MD`, needs Microsoft's Visual C++ runtime (`vcruntime140.dll`), which not every Windows PC has. Either link it into your DLL (Rust: `-C target-feature=+crt-static`, as in [Getting started](getting-started.md#the-rust-app-on-windows); C or C++: `/MT`), or put Microsoft's redistributable DLLs beside it with `--library`, or have your installer install the Visual C++ Redistributable.
 
 ## `wren notarize`
 
-`wren notarize` sends an app or a zip signed with a Developer ID to Apple, and waits for the answer:
+Submits a Developer ID signed `.app` or `.zip` to Apple's notarization service via `xcrun notarytool`:
 
 ```sh
-# Once, store your credentials in the keychain under a name of your choosing.
+# Store credentials once in Keychain:
 xcrun notarytool store-credentials my-notary
 
+# Bundle with Developer ID, then notarize:
 wren bundle --executable .build/release/MyBrowser --manifest wren-app.json \
   --output MyBrowser.app --identity "Developer ID Application: Example Ltd (TEAMID)"
 wren notarize MyBrowser.app --keychain-profile my-notary
 ```
 
-| Argument | What it is |
-| --- | --- |
-| `PATH` | An `.app` or a `.zip` |
-| `--keychain-profile NAME` | The profile `notarytool store-credentials` saved. Your Apple ID and password stay in the keychain, and `wren` never sees them. |
-| `--key FILE --key-id ID` | Instead of a profile, an App Store Connect API key, as its `.p8` file and key ID. `notarytool` reads the file, and `wren` only passes its path. |
-| `--issuer UUID` | The key's issuer ID, for a team key. An individual key has none. |
-
-An API key suits a build machine, which has no keychain profile. Make one in App Store Connect, under Users and Access, then Integrations:
+For CI machines, pass an App Store Connect API key instead of a keychain profile:
 
 ```sh
 wren notarize MyBrowser.app --key AuthKey_ABC123DEFG.p8 \
   --key-id ABC123DEFG --issuer 69a6de70-0000-0000-0000-5bf3fb4eb1fc
 ```
 
-You can also store a key as a profile once, with `xcrun notarytool store-credentials my-notary --key … --key-id … --issuer …`, and use the profile's name after that.
-
-For an app, `wren notarize` uploads a zipped copy. Once Apple accepts it, it staples the ticket to the app, checks the staple, and asks Gatekeeper with `spctl --assess`, then prints `Stapled; Gatekeeper accepts <path>`. A zip can't carry a ticket, so Gatekeeper asks Apple about its contents when they're first opened.
-
-An app that isn't signed with a Developer ID is refused before anything is uploaded, because Apple would refuse every file in it. That includes an ad hoc signature, a development certificate, and no signature at all. A zip isn't checked.
-
-If Apple refuses the upload, `wren notarize` prints Apple's log, which names each file and why, and exits 1. Notarising usually takes a few minutes.
+For `.app` bundles, `wren notarize` verifies the Developer ID signature up front, uploads a zip, staples the ticket on approval, verifies with `spctl --assess`, and prints `Stapled; Gatekeeper accepts <path>`. On rejection, it prints Apple's error log and exits 1.
 
 ## `wren pack-extension`
 
-`wren pack-extension` packs an extension's folder as a `.crx` file, for your app to ship. See [Extensions your app ships](extensions.md).
+Packages an unpacked extension directory into a signed CRX3 `.crx` file for `Startup.extensions` (see [Shipping extensions with your app](extensions-and-native-messaging.md#shipping-extensions-with-your-app)):
 
 ```sh
-# The first version, which makes the key.
+# First build (generates a new RSA private key PEM):
 wren pack-extension Blocker --key ~/keys/blocker.pem --new-key --output Blocker.crx
-# Every later version, with the same key.
+
+# Subsequent versions (reuses the same key so the extension ID stays identical):
 wren pack-extension Blocker --key ~/keys/blocker.pem --output Blocker.crx
 ```
 
-It prints the extension's ID and version. The key is an RSA private key in a PEM file, and it decides the extension's ID. So `wren` makes a key only with `--new-key`, and never replaces an existing file. The key it makes is readable only by you. A key from Chrome's Pack Extension works too.
-
-The package holds the files Chrome's Pack Extension would pack, compressed the same way. A link is packed as the file or folder it leads to. These are left out:
-
-- hidden files and folders, such as `.DS_Store` and `.git`
-- `__MACOSX`, `desktop.ini` and `Thumbs.db`
-- Emacs backups and auto-saves, such as `notes.txt~` and `#notes.txt#`
-- the folder's own `_metadata`, which Chromium keeps for what it writes when it installs the extension
-
-`wren` exits 1 without packing, and says why, if:
-
-- the key or the output is inside the extension's folder, where the next pack would hold it
-- the folder has another key in it, which is any `.pem` file Chromium can read as a key
-- the key isn't RSA, which is the only kind `wren` signs a package with
-- a link leads to nothing, or to a folder that holds it
-
-Beyond that, `wren` checks only that `manifest.json` has a `version`, and Chromium checks the rest when it installs the extension.
+`wren pack-extension` excludes dotfiles (`.DS_Store`, `.git`), `__MACOSX`, `desktop.ini`, `Thumbs.db`, Emacs backups, and `_metadata`, and refuses keys or outputs placed inside the extension folder.
 
 ## `wren extension-id`
 
-`wren extension-id` prints an extension's ID and nothing else, so a build can compare it with the ID your app expects:
+Prints the 32-character Chromium extension ID for a `.crx` package (verifying CRX3 signatures) or an unpacked folder containing a `"key"` in `manifest.json`:
 
 ```sh
-test "$(wren extension-id Blocker.crx)" = fkgkibajhfbepljeaefdnfnegdcjomkh
+wren extension-id Blocker.crx
 ```
 
-For a `.crx`, it checks the file as Chromium does when it installs one. One of its keys must give the ID its header declares, and every signature must verify. So a file that passes is one Chromium will install under that ID. A file that isn't a CRX3 file, or whose keys or signatures don't match, exits 1.
+## Exit codes
 
-For a folder, the ID comes from the `key` in its `manifest.json`, as for an [internal extension](extensions.md#internal-extensions). A folder without a readable `key` exits 1, because Chromium would give that extension an ID based on its path.
-
-## Exit status
-
-| Status | What it means |
+| Code | Meaning |
 | --- | --- |
-| 0 | Done. |
-| 1 | It couldn't be done, such as for a missing file or a bad manifest, or because `codesign` or Apple refused. The message says which. |
-| 2 | The command line was wrong, and `wren` prints its usage. |
+| 0 | Success |
+| 1 | Operation failed (missing file, invalid manifest, `codesign` or notarization error) |
+| 2 | Invalid CLI arguments (prints usage) |
 
-## Things to know
+## Shipping notes
 
-- **Each app carries its own framework,** about 350 MB in release 0.7.0, as Electron apps do. It runs only with the release your app was built against, because the framework accepts only its own API version.
-- **Started from a terminal, prompts name the terminal.** macOS names the app responsible for a process in permission prompts and notifications. Run the executable from a shell, and they name your terminal. Start the app with `open` or from Finder, and they name your app.
-- **An empty folder appears in Application Support.** A bundled app creates `~/Library/Application Support/<name>`, Chromium's default data folder, even when its data is elsewhere.
-- **Ship Chromium's notices with your app.** Chromium's licence and its third-party licences ask that their notices go with every copy. A release has them in `LICENSES`: `Chromium.txt`, `third-party.txt`, and `credits.html`, which your app's `chrome://credits` shows. `Source.txt` says where to get the source of the LGPL and MPL files Wren Runtime changes, which people who get your app may ask for. Ship all four with your app, such as in its Resources folder, linked from its About window.
-
-## Not available yet
-
-- Disk images. `wren` makes the app, not a `.dmg`.
-- Passkeys in the system keychain haven't been tried. `wren bundle` signs an app with the entitlement Apple grants browsers on request, and its profile, but nobody has tried passkeys in an app signed that way yet.
-- Windows apps. Windows has no release yet, so `wren` makes only Mac apps.
-- Linux.
+- **Intel apps (Experimental):** The `mac-x64` package is experimental, and macOS opens a `mac-x64` app only on an Intel Mac. Ship the `mac-arm64` build for Apple silicon. To let an Intel app run under Rosetta too, add `"LSRequiresNativeExecution": false` to `infoPlist`; Chromium doesn't support Rosetta, so the app may behave unexpectedly there, and it offers no FairPlay.
+- **Bundle size:** Each app carries its own copy of Wren Runtime: about 360 MB on macOS and 430 MB on Windows.
+- **Terminal vs. Finder launch (macOS):** Running the binary directly from a terminal attributes macOS permission prompts and notifications to your terminal app; launch with `open MyBrowser.app` or Finder to test prompts under your app's name.
+- **Open-source notices:** Ship the four open-source notice files from the release's `LICENSES/` directory (`Chromium.txt`, `third-party.txt`, `credits.html`, and `Source.txt`) with your app (for example in `Contents/Resources` on macOS, or a folder beside the executable on Windows) and link them from your About dialog.
+- **Not yet supported by the CLI:** Creating `.dmg` disk images or Windows installers, universal (Apple silicon and Intel) Mac apps, and Linux.

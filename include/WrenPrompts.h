@@ -32,46 +32,6 @@ extern "C" {
 // returns WREN_ERROR_INVALID_ARGUMENT. The prompts' texts are in
 // WrenUnstableUI.h.
 
-// Which of a request's strings Wren_CopyPopoverText copies. Each is for the
-// kinds of request it names. Another kind copies "".
-typedef enum WrenPopoverText {
-  // For SAVE, UPDATE and AUTO_SIGNIN: the username of the credential the
-  // prompt is about.
-  WREN_POPOVER_TEXT_USERNAME = 0,
-  // For SAVED: the username of the credential at `index`, or "" if it has
-  // none.
-  WREN_POPOVER_TEXT_SAVED_USERNAME = 1,
-  // A revealed candidate's password at `index`, or an opened credential's
-  // (Wren_RevealPasswords, Wren_ShowPasswordDetails). "" otherwise.
-  WREN_POPOVER_TEXT_PASSWORD = 2,
-  // For WREN_POPOVER_SAVE_CARD: the card's last four digits, such as "1111",
-  // and the name on the card, as the form gave it. The name is "" if the form
-  // gave none.
-  WREN_POPOVER_TEXT_CARD_LAST_DIGITS = 3,
-  WREN_POPOVER_TEXT_CARD_NAME = 4,
-  // For WREN_POPOVER_TRANSLATE: the code of the language at `index`, from the
-  // list of source languages or of target languages. Codes are such as "fr"
-  // and "zh-TW", and "und" is the source list's unknown language.
-  WREN_POPOVER_TEXT_TRANSLATE_SOURCE_CODE = 5,
-  WREN_POPOVER_TEXT_TRANSLATE_TARGET_CODE = 6,
-  // For WREN_POPOVER_PERMISSION: the Chromium name of the requested
-  // permission at `index`, as Settings URLs use it, such as "geolocation" or
-  // "media-stream-camera".
-  WREN_POPOVER_TEXT_PERMISSION_ID = 7,
-  // For WREN_POPOVER_TOAST: the toast's name, as in WrenPopoverRequest.toast.
-  WREN_POPOVER_TEXT_TOAST_NAME = 8,
-} WrenPopoverText;
-
-// Copies one of the request's strings, in UTF-8. Returns the length needed,
-// including the NUL. `index` picks an item of a list, and the kinds without
-// one ignore it. An index past the end copies "", and so does a value outside
-// WrenPopoverText.
-WREN_API size_t Wren_CopyPopoverText(WrenPopoverID popover,
-                                     size_t index,
-                                     WrenPopoverText text,
-                                     char* buffer,
-                                     size_t size);
-
 // Passwords, as Chrome's prompts have them: saving or updating one, the ones
 // saved for the site, and signing in automatically.
 //
@@ -88,31 +48,42 @@ typedef enum WrenPasswordsPrompt {
   WREN_PASSWORDS_AUTO_SIGNIN = 3,
 } WrenPasswordsPrompt;
 
-typedef struct WrenPasswordsState {
+// One password candidate (SAVE / UPDATE) or saved credential (SAVED).
+typedef struct WrenPasswordEntry {
+  // For SAVED: the credential's username, or "". Empty for SAVE / UPDATE.
+  const char* username;
+  // The revealed password (after Wren_RevealPasswords /
+  // Wren_ShowPasswordDetails), or "" while unrevealed.
+  const char* password;
+  // The password's length in characters so the app can draw its dots before
+  // revealing.
+  size_t password_length;
+} WrenPasswordEntry;
+
+typedef struct WrenPasswords {
   WrenPasswordsPrompt prompt;
-  // For SAVE and UPDATE: the number of passwords the form had, which Chrome
-  // shows as a dropdown when there is more than one, and the one selected.
-  // Then whether they are revealed, and whether revealing them asks for
-  // authentication first.
+  // For SAVE, UPDATE and AUTO_SIGNIN: the credential's username.
+  const char* username;
+  // For SAVE and UPDATE: the password candidates the form had, and the
+  // selected index.
+  const WrenPasswordEntry* candidates;
   size_t candidate_count;
   size_t candidate;
   bool revealed;
   bool reveal_needs_authentication;
-  // For SAVED: the number of saved credentials, as Chromium had them when the
-  // request opened. A password saved a moment ago may still be on its way.
+  // For SAVED: the saved credentials, as Chromium had them when the request
+  // opened.
+  const WrenPasswordEntry* credentials;
   size_t credential_count;
   // For SAVE and UPDATE: true if the password goes to the user's Google
   // Account, not to this device.
   bool account_store;
-} WrenPasswordsState;
+} WrenPasswords;
 
-// Reads the prompt's state. Its texts come from Wren_CopyPopoverUIText
-// (WrenUnstableUI.h).
-WREN_API WrenResult Wren_GetPasswordsState(WrenPopoverID popover,
-                                           WrenPasswordsState* state);
-// Returns the length of a candidate's password, for SAVE and UPDATE, or of a
-// saved credential's, for SAVED, so the app can draw its dots. 0 past the end.
-WREN_API size_t Wren_GetPasswordLength(WrenPopoverID popover, size_t index);
+// Reads the passwords prompt's state, usernames and (when revealed) passwords
+// into an owned copy, freed with Wren_Free.
+WREN_API WrenResult Wren_CopyPasswords(WrenPopoverID popover,
+                                       WrenPasswords** passwords);
 
 // Runs later, from the event loop, with whether the passwords may be shown.
 typedef void (*WrenPasswordsCallback)(void* context,
@@ -120,14 +91,14 @@ typedef void (*WrenPasswordsCallback)(void* context,
                                       bool allowed);
 
 // For SAVE and UPDATE: Chrome's eye button. Asks for authentication where
-// Chromium does. Once allowed, WREN_POPOVER_TEXT_PASSWORD reads the
-// candidates.
+// Chromium does. Once allowed, Wren_CopyPasswords reads the candidates'
+// passwords.
 WREN_API WrenResult Wren_RevealPasswords(WrenPopoverID popover,
                                          WrenPasswordsCallback callback,
                                          void* context);
 // For SAVED: opens a credential's details, after Touch ID or the Mac password,
-// as Chrome does. Once allowed, WREN_POPOVER_TEXT_PASSWORD reads that
-// credential, and Wren_UpdateSavedPassword changes it.
+// as Chrome does. Once allowed, Wren_CopyPasswords reads that credential's
+// password, and Wren_UpdateSavedPassword changes it.
 WREN_API WrenResult Wren_ShowPasswordDetails(WrenPopoverID popover,
                                              size_t index,
                                              WrenPasswordsCallback callback,
@@ -157,8 +128,8 @@ typedef enum WrenPasswordsAction {
 } WrenPasswordsAction;
 
 // Does one of the prompt's actions.
-WREN_API WrenResult Wren_PasswordsAction(WrenPopoverID popover,
-                                         WrenPasswordsAction action);
+WREN_API WrenResult Wren_RunPasswordsAction(WrenPopoverID popover,
+                                            WrenPasswordsAction action);
 
 // Saving or updating an address.
 typedef struct WrenAddressState {
@@ -198,7 +169,7 @@ typedef enum WrenCardNetwork {
   WREN_CARD_NETWORK_VISA = 11,
 } WrenCardNetwork;
 
-typedef struct WrenCardState {
+typedef struct WrenCard {
   WrenCardNetwork network;
   int expiration_month;  // 1 to 12, or 0 if missing
   int expiration_year;   // four digits, or 0 if missing
@@ -206,10 +177,15 @@ typedef struct WrenCardState {
   // saving.
   bool needs_name;
   bool needs_expiration;
-} WrenCardState;
+  // The card's last four digits, such as "1111".
+  const char* last_digits;
+  // The name on the card, as the form gave it, or "".
+  const char* name;
+} WrenCard;
 
-WREN_API WrenResult Wren_GetCardState(WrenPopoverID popover,
-                                      WrenCardState* state);
+// Reads the save-card prompt's state, last four digits and name into an owned
+// copy, freed with Wren_Free.
+WREN_API WrenResult Wren_CopyCard(WrenPopoverID popover, WrenCard** card);
 // Saves the card, with the name and expiration date the user gave when asked.
 // Pass NULL and 0 when Chrome did not ask. The request closes.
 WREN_API WrenResult Wren_SaveCard(WrenPopoverID popover,
@@ -228,13 +204,16 @@ typedef enum WrenTranslateStep {
   WREN_TRANSLATE_ERROR = 3,
 } WrenTranslateStep;
 
-typedef struct WrenTranslateState {
+typedef struct WrenTranslate {
   WrenTranslateStep step;
   // The page's language and the one to translate to, as indexes in their
-  // lists, and the length of each list.
+  // lists.
   size_t source;
   size_t target;
+  // Language codes in Chrome's order (such as "fr", "zh-TW", "und").
+  const char* const* source_codes;
   size_t source_count;
+  const char* const* target_codes;
   size_t target_count;
 
   bool always_translate;
@@ -242,10 +221,12 @@ typedef struct WrenTranslateState {
   bool never_site;
   // True if the site can be put on the never list.
   bool can_never_site;
-} WrenTranslateState;
+} WrenTranslate;
 
-WREN_API WrenResult Wren_GetTranslateState(WrenPopoverID popover,
-                                           WrenTranslateState* state);
+// Reads the translate prompt's state and language code lists into an owned
+// copy, freed with Wren_Free.
+WREN_API WrenResult Wren_CopyTranslate(WrenPopoverID popover,
+                                       WrenTranslate** translate);
 // Chooses the source and target languages, by their indexes in their lists.
 WREN_API WrenResult Wren_SetTranslateLanguages(WrenPopoverID popover,
                                                size_t source,
@@ -263,9 +244,9 @@ typedef enum WrenTranslateAction {
 } WrenTranslateAction;
 
 // Does one of the prompt's actions.
-WREN_API WrenResult Wren_TranslateAction(WrenPopoverID popover,
-                                         WrenTranslateAction action,
-                                         bool on);
+WREN_API WrenResult Wren_RunTranslateAction(WrenPopoverID popover,
+                                            WrenTranslateAction action,
+                                            bool on);
 
 // A permission request.
 typedef enum WrenPermissionQuiet {
@@ -282,19 +263,21 @@ typedef enum WrenPermissionQuiet {
   WREN_PERMISSION_QUIET_NO_GESTURE = 4,
 } WrenPermissionQuiet;
 
-typedef struct WrenPermissionPromptState {
-  // The number of permissions asked for together, such as the camera and the
-  // microphone.
+typedef struct WrenPermissionPrompt {
+  // Chromium names of the permissions asked for together, such as
+  // "geolocation" or "media-stream-camera".
+  const char* const* permission_ids;
   size_t count;
 
   WrenPermissionQuiet quiet;
   // True if Chrome offers "Allow this time" for every one of them.
   bool can_allow_this_time;
-} WrenPermissionPromptState;
+} WrenPermissionPrompt;
 
-WREN_API WrenResult
-Wren_GetPermissionPromptState(WrenPopoverID popover,
-                              WrenPermissionPromptState* state);
+// Reads the permission prompt's state and requested permission IDs into an
+// owned copy, freed with Wren_Free.
+WREN_API WrenResult Wren_CopyPermissionPrompt(WrenPopoverID popover,
+                                              WrenPermissionPrompt** prompt);
 
 typedef enum WrenPermissionAnswer {
   WREN_PERMISSION_ANSWER_ALLOW = 0,
@@ -325,9 +308,19 @@ WREN_API WrenResult Wren_ShowFullPermissionPrompt(WrenPopoverID popover);
 // once the toast has closed, and WREN_ERROR_INVALID_ARGUMENT for another kind
 // of request.
 
-typedef struct WrenToastState {
-  // Whether Chrome's toast has an action button, which Wren_PressToastButton
-  // presses, a close button, and a menu (Wren_GetToastMenuItemCount).
+// One item of the toast's menu, as Chrome's menu shows it.
+typedef struct WrenToastMenuItem {
+  bool separator;
+  bool enabled;
+  bool checked;
+  // The item's label in Chrome's language, or "" for a separator.
+  const char* label;
+} WrenToastMenuItem;
+
+typedef struct WrenToast {
+  // The toast's name, as in WrenPopoverRequest.toast.
+  const char* name;
+  // Whether Chrome's toast has an action button, a close button, and a menu.
   bool has_button;
   bool has_close_button;
   bool has_menu;
@@ -337,10 +330,14 @@ typedef struct WrenToastState {
   // True if the toast is about the Browser, not its active tab. It then stays
   // across tab switches and navigations.
   bool global;
-} WrenToastState;
+  // The toast's menu items, or empty when has_menu is false.
+  const WrenToastMenuItem* menu_items;
+  size_t menu_item_count;
+} WrenToast;
 
-WREN_API WrenResult Wren_GetToastState(WrenPopoverID popover,
-                                       WrenToastState* state);
+// Reads the toast's name, state and menu items into an owned copy, freed with
+// Wren_Free.
+WREN_API WrenResult Wren_CopyToast(WrenPopoverID popover, WrenToast** toast);
 // Copies the toast's icon as a PNG, `points` square at `scale`. `points` is 1
 // to 1024 and `scale` is at most 4. The icon is in Chromium's colour for the
 // window's appearance.
@@ -356,19 +353,6 @@ WREN_API size_t Wren_CopyToastIconPNG(WrenPopoverID popover,
 // closes. Returns WREN_ERROR_NOT_ALLOWED for a toast without one.
 WREN_API WrenResult Wren_PressToastButton(WrenPopoverID popover);
 
-// One item of the toast's menu, as Chrome's menu shows it. The labels are in
-// WrenUnstableUI.h.
-typedef struct WrenToastMenuItem {
-  bool separator;
-  bool enabled;
-  bool checked;
-} WrenToastMenuItem;
-
-// The number of items in the toast's menu. 0 without a menu.
-WREN_API size_t Wren_GetToastMenuItemCount(WrenPopoverID popover);
-WREN_API WrenResult Wren_GetToastMenuItem(WrenPopoverID popover,
-                                          size_t index,
-                                          WrenToastMenuItem* item);
 // Chooses the item, as in Chrome's menu, and the request closes. Returns
 // WREN_ERROR_NOT_ALLOWED for a separator or a disabled item.
 WREN_API WrenResult Wren_ChooseToastMenuItem(WrenPopoverID popover,
@@ -395,10 +379,9 @@ typedef struct WrenToastOptions {
   const void* icon_png;
   size_t icon_png_size;
   // Optional. The toast's name, in UTF-8, in place of "Embedder", which the
-  // app reads back as WrenPopoverRequest.toast and
-  // WREN_POPOVER_TEXT_TOAST_NAME. NULL or empty gives "Embedder". Wren takes
-  // any name, so give names Chromium's own toasts do not use, such as
-  // "AddressCopied".
+  // app reads back as WrenPopoverRequest.toast and WrenToast.name. NULL or
+  // empty gives "Embedder". Wren takes any name, so give names Chromium's own
+  // toasts do not use, such as "AddressCopied".
   const char* name;
 } WrenToastOptions;
 

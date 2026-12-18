@@ -22,15 +22,15 @@ extern "C" {
 // --- Tabs -------------------------------------------------------------------
 
 // The number of the Browser's tabs. 0 once the Browser has closed.
-WREN_API int Wren_GetTabCount(WrenBrowser* browser);
+WREN_API size_t Wren_GetTabCount(WrenBrowser* browser);
 // The tab at `index`. WREN_NO_TAB if `index` is out of range.
-WREN_API WrenTabID Wren_GetTabAt(WrenBrowser* browser, int index);
+WREN_API WrenTabID Wren_GetTabAt(WrenBrowser* browser, size_t index);
 WREN_API WrenTabID Wren_GetActiveTab(WrenBrowser* browser);
 
 // Returns the tab's Browser, borrowed. NULL if no open tab has this ID.
 WREN_API WrenBrowser* Wren_GetTabBrowser(WrenTabID tab);
-// Returns the tab's index in its Browser, or -1.
-WREN_API int Wren_GetTabIndex(WrenTabID tab);
+// Returns the tab's index in its Browser, or WREN_INDEX_END if not open.
+WREN_API size_t Wren_GetTabIndex(WrenTabID tab);
 
 // Which of a tab's strings Wren_CopyTabText copies.
 typedef enum WrenTabText {
@@ -67,8 +67,9 @@ WREN_API size_t Wren_CopyTabText(WrenTabID tab,
                                  size_t size);
 
 typedef struct WrenTabOptions {
-  // Where to insert the tab. -1, or an index past the end, adds it at the end.
-  int index;
+  // Where to insert the tab. WREN_INDEX_END, or an index past the end, adds it
+  // at the end.
+  size_t index;
 
   bool activate;
 } WrenTabOptions;
@@ -203,7 +204,7 @@ typedef enum WrenTabStatus {
 // WrenTabState.alerts. Chrome shows one icon: the first of these that
 // applies, in this order, with the muted speaker for an audible tab that is
 // muted.
-typedef enum WrenTabAlert {
+typedef enum WrenTabAlerts {
   // The page captures a window or a screen.
   WREN_TAB_ALERT_CAPTURING_SCREEN = 1u << 0,
   // Something captures the page, such as a call it is shared to.
@@ -221,7 +222,7 @@ typedef enum WrenTabAlert {
   WREN_TAB_ALERT_PICTURE_IN_PICTURE = 1u << 9,
   // The page plays sound, or did in the last 2 seconds, muted or not.
   WREN_TAB_ALERT_AUDIBLE = 1u << 10,
-} WrenTabAlert;
+} WrenTabAlerts;
 
 // Whether a tab's media plays (WrenTabMedia.playback).
 typedef enum WrenMediaPlayback {
@@ -241,7 +242,7 @@ typedef enum WrenMediaPlayback {
 // tracks, skip ad and a call's three only when the page handles them
 // (navigator.mediaSession.setActionHandler); Picture in Picture when the
 // page has one video, or handles it.
-typedef enum WrenMediaAction {
+typedef enum WrenMediaActions {
   WREN_MEDIA_ACTION_PLAY = 1u << 0,
   WREN_MEDIA_ACTION_PAUSE = 1u << 1,
   // Ends the media, as Chrome's media controls' close button does.
@@ -263,7 +264,7 @@ typedef enum WrenMediaAction {
   WREN_MEDIA_ACTION_TOGGLE_MICROPHONE = 1u << 11,
   WREN_MEDIA_ACTION_TOGGLE_CAMERA = 1u << 12,
   WREN_MEDIA_ACTION_HANG_UP = 1u << 13,
-} WrenMediaAction;
+} WrenMediaActions;
 
 // A call's microphone or camera, as its page says
 // (navigator.mediaSession.setMicrophoneActive and setCameraActive).
@@ -278,7 +279,7 @@ typedef enum WrenMediaDevice {
 // A tab's media (WrenTabState.media). WREN_TAB_FIELD_MEDIA reports a change.
 typedef struct WrenTabMedia {
   WrenMediaPlayback playback;
-  // WrenMediaAction bits.
+  // WrenMediaActions bits.
   uint32_t actions;
   // True if Chromium knows the media's position. The rest of the position
   // is 0 without it.
@@ -299,6 +300,33 @@ typedef struct WrenTabMedia {
   WrenMediaDevice microphone;
   WrenMediaDevice camera;
 } WrenTabMedia;
+
+// Whether a tab's page is signing in with Apple through macOS's own sheet
+// (WrenStartup.sign_in_with_apple). WREN_TAB_FIELD_SIGN_IN_WITH_APPLE reports
+// a change.
+typedef enum WrenSignInWithApple {
+  WREN_SIGN_IN_WITH_APPLE_NONE = 0,
+  // Apple's sheet is open over the app's window for the tab's page, from when
+  // it opens until the user finishes or cancels it. An app can show its own
+  // effect over the tab meanwhile. A popup's page that signs in reports it on
+  // the popup's tab.
+  WREN_SIGN_IN_WITH_APPLE_SIGNING_IN = 1,
+} WrenSignInWithApple;
+
+// How a tab's last Sign in with Apple through macOS's sheet ended.
+// WREN_TAB_FIELD_SIGN_IN_WITH_APPLE reports a change.
+typedef enum WrenSignInWithAppleResult {
+  // None has ended in this tab yet.
+  WREN_SIGN_IN_WITH_APPLE_RESULT_NONE = 0,
+  // Apple approved it, and its answer went to the page. Whether the site
+  // then signs the user in is up to the site.
+  WREN_SIGN_IN_WITH_APPLE_RESULT_APPROVED = 1,
+  // The user cancelled the sheet. The page stays where it was.
+  WREN_SIGN_IN_WITH_APPLE_RESULT_CANCELLED = 2,
+  // macOS reported an error, or its answer was not Apple's. The page goes on
+  // to Apple's sign-in page.
+  WREN_SIGN_IN_WITH_APPLE_RESULT_FAILED = 3,
+} WrenSignInWithAppleResult;
 
 typedef struct WrenTabState {
   // True while any frame of the page loads, an iframe's included, also after
@@ -355,7 +383,7 @@ typedef struct WrenTabState {
   // launch before until it is shown. A tab added in the background has the
   // time it was made. No change is reported: read it when deciding.
   int64_t last_active_ms;
-  // WrenTabAlert bits. WREN_TAB_FIELD_ALERTS reports a change.
+  // WrenTabAlerts bits. WREN_TAB_FIELD_ALERTS reports a change.
   uint32_t alerts;
   // True while the tab's sound is muted: by Wren_SetTabMuted, by its site's
   // sound setting (WREN_CHROMIUM_COMMAND_MUTE_SITE) or by an extension.
@@ -404,9 +432,32 @@ typedef struct WrenTabState {
   WrenNavigationID opened_for_request;
   // What the tab's media is doing. See "A tab's media".
   WrenTabMedia media;
+  // Whether macOS's Sign in with Apple sheet is open for the tab's page.
+  WrenSignInWithApple sign_in_with_apple;
+  // How the tab's last one ended. It changes, with sign_in_with_apple going
+  // back to NONE, in the same WREN_TAB_FIELD_SIGN_IN_WITH_APPLE record.
+  WrenSignInWithAppleResult sign_in_with_apple_result;
 } WrenTabState;
 
 WREN_API WrenResult Wren_GetTabState(WrenTabID tab, WrenTabState* state);
+
+// A tab's ID, state and strings, as Wren_CopyTab and Wren_CopyTabs return it.
+typedef struct WrenTabInfo {
+  WrenTabID id;
+  WrenTabState state;
+  const char* title;
+  const char* url;
+  const char* status_text;
+  const char* persistent_id;
+  const char* media_title;
+  const char* media_artist;
+  const char* media_album;
+  const char* media_source;
+} WrenTabInfo;
+
+// Reads one tab's full state and strings into an owned copy, freed with
+// Wren_Free. Returns WREN_ERROR_TAB_UNAVAILABLE if no open tab has this ID.
+WREN_API WrenResult Wren_CopyTab(WrenTabID tab, WrenTabInfo** info);
 
 // Copies the tab's favicon as a PNG into `buffer` if it fits, and returns the
 // PNG's size in bytes. Returns 0 if the tab has no favicon, or none yet. The
@@ -419,7 +470,7 @@ WREN_API size_t Wren_CopyTabFaviconPNG(WrenTabID tab,
 // Moves the tab to `index` within its Browser. Chromium keeps pinned tabs
 // first and a group's tabs together, so the tab may end up at another index.
 // Wren_GetTabIndex gives the index it ends up at.
-WREN_API WrenResult Wren_MoveTab(WrenTabID tab, int index);
+WREN_API WrenResult Wren_MoveTab(WrenTabID tab, size_t index);
 // Pins or unpins the tab. Pinning moves the tab to the end of the pinned
 // tabs. Unpinning moves it to the start of the others.
 WREN_API WrenResult Wren_SetTabPinned(WrenTabID tab, bool pinned);
@@ -476,7 +527,8 @@ WREN_API size_t Wren_CopyTabMediaArtworkPNG(WrenTabID tab,
 // - WREN_ERROR_INVALID_ARGUMENT for none or more than one bit, or for
 //   WREN_MEDIA_ACTION_SEEK_TO, which is Wren_SeekTabMedia.
 // - WREN_ERROR_NOT_ALLOWED if the tab's media does not offer the action now.
-WREN_API WrenResult Wren_ControlTabMedia(WrenTabID tab, WrenMediaAction action);
+WREN_API WrenResult Wren_ControlTabMedia(WrenTabID tab,
+                                         WrenMediaActions action);
 
 // Seeks the tab's media to `position_ms` from its start, as
 // Wren_ControlTabMedia acts. A position past the end goes to the end.
@@ -485,35 +537,6 @@ WREN_API WrenResult Wren_ControlTabMedia(WrenTabID tab, WrenMediaAction action);
 // - WREN_ERROR_INVALID_ARGUMENT for a negative position.
 // - WREN_ERROR_NOT_ALLOWED unless the media offers WREN_MEDIA_ACTION_SEEK_TO.
 WREN_API WrenResult Wren_SeekTabMedia(WrenTabID tab, int64_t position_ms);
-
-// --- The session ------------------------------------------------------------
-
-// Keeps the tab out of the session, or puts it back. Use it for a tab the app
-// makes again from its own records each launch, which the session would
-// otherwise restore a second time.
-//
-// - The session the next launch restores (Wren_RestoreLastSession) leaves the
-//   tab out. So does Wren_GetLastSession's count. Its window keeps the other
-//   tabs, in their order, and the active tab is the nearest kept tab, to the
-//   right first. A split with one tab left out restores the other as a plain
-//   tab. A window of only such tabs is not restored.
-// - Closed, the tab is kept in memory: Reopen Closed Tab brings it back in
-//   this launch, still kept out, with its persistent ID. Its closed tab is
-//   never written to disk. A closed window or group leaves it out.
-// - It stays out when it moves to another Browser, from a popup too, and when
-//   Chromium discards its page.
-// - Its history is kept, and its persistent ID's records
-//   (WREN_TAB_TEXT_PERSISTENT_ID) are as for any tab.
-// - A tab in a group is also in Chrome's saved copy of that group, which
-//   brings the group's tabs back when the group is restored, this tab too.
-//   Keep such a tab out of groups.
-//
-// Wren cannot keep a tab out before Chromium adds it, so call this right after
-// Wren_AddTab. Wren takes what was written for the tab out of the session at
-// once, before it reaches disk. Each call rewrites the Profile's session, so
-// a call per tab for hundreds of tabs costs more than for a few. An
-// off-the-record tab may be kept out too; it has no session anyway.
-WREN_API WrenResult Wren_SetTabSessionExcluded(WrenTabID tab, bool excluded);
 
 // --- Moving tabs ------------------------------------------------------------
 
@@ -525,9 +548,9 @@ WREN_API WrenResult Wren_SetTabSessionExcluded(WrenTabID tab, bool excluded);
 //   (WREN_BROWSER_NORMAL) and of the same Profile. An off-the-record Profile
 //   is its own, apart from its original.
 // - `options->index` is where the first tab goes in `target`. The others
-//   follow it, in the order they had in their Browser. -1, or an index past
-//   the end, puts them at the end. NULL `options` puts them at the end and
-//   activates one.
+//   follow it, in the order they had in their Browser. WREN_INDEX_END, or an
+//   index past the end, puts them at the end. NULL `options` puts them at the
+//   end and activates one.
 // - Pinned tabs stay pinned, and go among the target's pinned tabs. The
 //   others go after those.
 // - A group all of whose tabs move goes with them, keeping its ID, title,
@@ -600,12 +623,12 @@ WREN_API WrenResult Wren_MovePopupTabToBrowser(WrenTabID tab,
                                                const WrenTabOptions* options,
                                                WrenTabID* moved_tab);
 // Receives the new Browser of Wren_MovePopupTabToNewBrowser, with one
-// reference, and the moved tab's new ID. On an error, NULL, WREN_NO_TAB and
-// the error.
+// reference, and the moved tab's new ID. On an error, `browser` is NULL and
+// `tab` is WREN_NO_TAB.
 typedef void (*WrenMovedTabCallback)(void* context,
+                                     WrenResult result,
                                      WrenBrowser* browser,
-                                     WrenTabID tab,
-                                     WrenResult result);
+                                     WrenTabID tab);
 // Moves the tab of a popup into a new normal Browser of its Profile, as
 // Wren_MovePopupTabToBrowser moves it. The tab is the new Browser's only tab,
 // and active. The app shows the new Browser as it shows one it creates
@@ -667,25 +690,57 @@ WREN_API WrenResult Wren_UngroupTabs(const WrenTabID* tabs, size_t count);
 // tabs or past the end, never inside another group but at its nearer end, and
 // never between a split's two tabs but at the split's nearer end.
 // Wren_GetTabIndex gives where the group's tabs end up.
-WREN_API WrenResult Wren_MoveTabGroup(WrenTabGroupID group, int index);
+WREN_API WrenResult Wren_MoveTabGroup(WrenTabGroupID group, size_t index);
 
 // Returns the group's Browser, borrowed. NULL if no open group has this ID.
 WREN_API WrenBrowser* Wren_GetTabGroupBrowser(WrenTabGroupID group);
-// Copies the group's title, in UTF-8, and returns the length needed, including
-// the NUL. Copies "" if the group has no title or is not available.
-WREN_API size_t Wren_CopyTabGroupTitle(WrenTabGroupID group,
-                                       char* buffer,
-                                       size_t size);
-// Reads the group's colour, and whether it is collapsed.
-WREN_API WrenResult Wren_GetTabGroupVisuals(WrenTabGroupID group,
-                                            WrenTabGroupColor* color,
-                                            bool* collapsed);
+
+// A tab group's ID, title, colour and collapsed state, as Wren_CopyTabGroup
+// and Wren_CopyTabs return it.
+typedef struct WrenTabGroupInfo {
+  WrenTabGroupID id;
+  const char* title;
+  WrenTabGroupColor color;
+  bool collapsed;
+} WrenTabGroupInfo;
+
+// Reads the group's title, colour and collapsed state into an owned copy,
+// freed with Wren_Free. Returns WREN_ERROR_GROUP_UNAVAILABLE if no open group
+// has this ID.
+WREN_API WrenResult Wren_CopyTabGroup(WrenTabGroupID group,
+                                      WrenTabGroupInfo** info);
 // Sets the group's title, colour and collapsed state. `title` may be NULL or
 // empty for a group with no title.
 WREN_API WrenResult Wren_SetTabGroupVisuals(WrenTabGroupID group,
                                             const char* title,
                                             WrenTabGroupColor color,
                                             bool collapsed);
+
+// A split's ID, two tabs, layout and ratio, as Wren_CopyTabs returns it.
+typedef struct WrenTabSplitInfo {
+  WrenSplitID id;
+  WrenTabID first;
+  WrenTabID second;
+  WrenSplitLayout layout;
+  double ratio;
+} WrenTabSplitInfo;
+
+// A Browser's whole tab strip: its active tab, tabs in order, groups and
+// splits, as Wren_CopyTabs returns it. Freed with Wren_Free.
+typedef struct WrenTabs {
+  WrenTabID active_tab;
+  const WrenTabInfo* tabs;
+  size_t tab_count;
+  const WrenTabGroupInfo* groups;
+  size_t group_count;
+  const WrenTabSplitInfo* splits;
+  size_t split_count;
+} WrenTabs;
+
+// Reads a Browser's whole tab strip (tabs, groups and splits) into an owned
+// copy, freed with Wren_Free. Returns WREN_ERROR_CLOSED once the Browser has
+// closed.
+WREN_API WrenResult Wren_CopyTabs(WrenBrowser* browser, WrenTabs** tabs);
 
 // --- Tab views --------------------------------------------------------------
 //

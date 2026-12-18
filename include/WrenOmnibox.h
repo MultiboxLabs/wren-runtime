@@ -9,9 +9,9 @@
 // A Wren app draws its own field and its own list, and Chromium draws none of
 // it. Wren gives the app what Chrome's would show:
 //
-// - The location state. That is the address to show while the user is not
-//   editing the field. It comes from Chromium's location bar model, trimmed
-//   as Chrome trims it.
+// - The location. That is the address to show while the user is not editing
+//   the field. It comes from Chromium's location bar model, trimmed as Chrome
+//   trims it.
 // - Suggestions. These are Chromium's autocomplete results for the text the
 //   app queries, as Chrome's list shows them. They come from history,
 //   bookmarks, open tabs, search engines and extensions' keywords. Wren leaves
@@ -36,7 +36,7 @@
 // on it return WREN_ERROR_NOT_ALLOWED.
 //
 // Offsets in the text, such as the caret and the ranges of a style, count
-// UTF-16 code units, as NSString does. Text is copied out as UTF-8.
+// UTF-16 code units, as NSString does. Strings are UTF-8.
 
 #ifndef WREN_PUBLIC_WREN_OMNIBOX_H_
 #define WREN_PUBLIC_WREN_OMNIBOX_H_
@@ -47,56 +47,48 @@
 extern "C" {
 #endif
 
-// --- Location state ---------------------------------------------------------
+// --- Location ---------------------------------------------------------------
 
-typedef enum WrenLocationText {
+typedef struct WrenLocation {
+  // True if Chrome shows the address. It does not on the New Tab page, where
+  // the field is empty and shows the placeholder.
+  bool show_url;
   // The active tab's address as Chrome shows it while the user is not editing
   // the field, such as "example.com/page", without "https://" or "www.".
-  WREN_LOCATION_TEXT_DISPLAY = 0,
+  const char* display;
   // The address to put in the field when editing starts, as Chrome does. That
   // is the whole URL, such as "https://www.example.com/page". It leaves out
   // only "http://", a user name and password, and the trailing slash of a
   // bare host.
-  WREN_LOCATION_TEXT_EDIT = 1,
+  const char* edit;
   // What Chrome shows in an empty field, such as "Search Google or type a
   // URL", naming the default search engine. "" with no default search engine.
-  WREN_LOCATION_TEXT_PLACEHOLDER = 2,
+  const char* placeholder;
   // The full URL the address is about. That is the page's URL, or the one a
   // tab is loading because the user asked for it. "about:blank" while
   // show_url is false.
-  WREN_LOCATION_TEXT_URL = 3,
+  const char* url;
   // The default search engine's keyword, such as "google.com", and its name
   // for the chip, such as "Google", as a suggestion's keyword texts give them.
   // Query with the keyword to enter its keyword mode, as Search the Web does
   // (Wren_GetLocationFocus). Each is "" with no default search engine.
-  WREN_LOCATION_TEXT_SEARCH_KEYWORD = 4,
-  WREN_LOCATION_TEXT_SEARCH_KEYWORD_NAME = 5,
-} WrenLocationText;
+  const char* search_keyword;
+  const char* search_keyword_name;
+} WrenLocation;
 
-typedef struct WrenLocationState {
-  // True if Chrome shows the address. It does not on the New Tab page, where
-  // the field is empty and shows the placeholder.
-  bool show_url;
-} WrenLocationState;
-
-// Reads the location state of the Browser's active tab. Returns
-// WREN_ERROR_NAVIGATION_UNAVAILABLE while the Browser has no tab. Once the
-// app has read it, WREN_CHANGE_LOCATION reports each change.
-WREN_API WrenResult Wren_GetLocationState(WrenBrowser* browser,
-                                          WrenLocationState* state);
-// Copies one of the location texts, in UTF-8. Returns the length needed,
-// including the NUL. Copies "" when the state cannot be read.
-WREN_API size_t Wren_CopyLocationText(WrenBrowser* browser,
-                                      WrenLocationText text,
-                                      char* buffer,
-                                      size_t size);
+// Reads the location state and texts of the Browser's active tab into an
+// owned copy, freed with Wren_Free. Returns WREN_ERROR_NAVIGATION_UNAVAILABLE
+// while the Browser has no tab. Once the app has read it,
+// WREN_CHANGE_LOCATION reports each change.
+WREN_API WrenResult Wren_CopyLocation(WrenBrowser* browser,
+                                      WrenLocation** location);
 
 // Why on_focus_location_bar runs (WrenAppDelegate.h).
 typedef enum WrenLocationFocus {
   // Focus the field, as for ⌘L or the New Tab page.
   WREN_LOCATION_FOCUS_ADDRESS = 0,
   // Focus the field in the default search engine's keyword mode, as Chrome's
-  // Search the Web does. Query with WREN_LOCATION_TEXT_SEARCH_KEYWORD.
+  // Search the Web does. Query with WrenLocation.search_keyword.
   WREN_LOCATION_FOCUS_SEARCH = 1,
 } WrenLocationFocus;
 
@@ -112,7 +104,7 @@ WREN_API WrenLocationFocus Wren_GetLocationFocus(WrenBrowser* browser);
 // suggestion that took the clicked one's place.
 typedef uint64_t WrenOmniboxResult;
 
-typedef enum WrenOmniboxFlag {
+typedef enum WrenOmniboxFlags {
   // Do not complete inline, as Chrome's field does not after a deletion or a
   // paste.
   WREN_OMNIBOX_NO_INLINE = 1u << 0,
@@ -123,7 +115,7 @@ typedef enum WrenOmniboxFlag {
   // suggestions for an empty field or for the page's address, such as recent
   // and most visited pages, when Chromium has them.
   WREN_OMNIBOX_ON_FOCUS = 1u << 2,
-} WrenOmniboxFlag;
+} WrenOmniboxFlags;
 
 typedef struct WrenOmniboxQuery {
   // What the field holds, in UTF-8. In keyword mode, the text after the chip.
@@ -131,9 +123,9 @@ typedef struct WrenOmniboxQuery {
   // The caret, in UTF-16 code units. SIZE_MAX for the end.
   size_t cursor;
   // The keyword whose chip the field shows, or NULL. It is the
-  // WREN_SUGGESTION_TEXT_KEYWORD of the suggestion the user pressed Tab on.
+  // WrenSuggestion.keyword of the suggestion the user pressed Tab on.
   const char* keyword;
-  // WrenOmniboxFlag bits.
+  // WrenOmniboxFlags bits.
   uint32_t flags;
 } WrenOmniboxQuery;
 
@@ -142,24 +134,12 @@ typedef struct WrenOmniboxQuery {
 //
 // The first suggestions come at once. More come as slower sources answer,
 // such as a search engine. WREN_CHANGE_OMNIBOX reports each change.
-WREN_API WrenResult Wren_OmniboxQuery(WrenBrowser* browser,
+WREN_API WrenResult Wren_QueryOmnibox(WrenBrowser* browser,
                                       const WrenOmniboxQuery* query);
 // Stops the query and clears the suggestions, as Chrome does when its list
 // closes, for example on Escape or when the field loses focus.
 // WREN_CHANGE_OMNIBOX follows.
-WREN_API WrenResult Wren_OmniboxStop(WrenBrowser* browser);
-
-typedef struct WrenOmniboxState {
-  WrenOmniboxResult result;
-  size_t suggestion_count;
-  // True once Chromium expects no more suggestions for this query.
-  bool done;
-} WrenOmniboxState;
-
-// Reads the Browser's current suggestions. There are none before a query, and
-// none after Wren_OmniboxStop.
-WREN_API WrenResult Wren_GetOmniboxState(WrenBrowser* browser,
-                                         WrenOmniboxState* state);
+WREN_API WrenResult Wren_StopOmnibox(WrenBrowser* browser);
 
 typedef enum WrenSuggestionKind {
   // A search, either what was typed or one the search engine suggests.
@@ -182,6 +162,23 @@ typedef enum WrenSuggestionKind {
   WREN_SUGGESTION_OTHER = 8,
 } WrenSuggestionKind;
 
+// Bits of WrenTextStyle.styles, for drawing a suggestion's text as Chrome does.
+typedef enum WrenTextStyles {
+  // An address.
+  WREN_TEXT_URL = 1u << 0,
+  // Text that matches what was typed. Chrome draws it bold.
+  WREN_TEXT_MATCH = 1u << 1,
+  // Helper text, drawn dimmed.
+  WREN_TEXT_DIM = 1u << 2,
+} WrenTextStyles;
+
+// A style that runs from `start`, in UTF-16 code units, to the next style's
+// start, or to the end of the text.
+typedef struct WrenTextStyle {
+  size_t start;
+  uint32_t styles;
+} WrenTextStyle;
+
 typedef struct WrenSuggestion {
   WrenSuggestionKind kind;
   // True for the suggestion Enter opens. It is the first suggestion, when
@@ -199,69 +196,46 @@ typedef struct WrenSuggestion {
   // True if Chrome shows the description before the contents, as for an
   // answer to a search.
   bool swap_contents_and_description;
-} WrenSuggestion;
-
-// Reads the suggestion at `index`.
-WREN_API WrenResult Wren_GetSuggestion(WrenBrowser* browser,
-                                       size_t index,
-                                       WrenSuggestion* suggestion);
-
-typedef enum WrenSuggestionText {
   // The main line, such as "youtube.com" or "weather paris".
-  WREN_SUGGESTION_TEXT_CONTENTS = 0,
+  const char* contents;
   // The second part, such as "YouTube" or "Google Search".
-  WREN_SUGGESTION_TEXT_DESCRIPTION = 1,
+  const char* description;
   // What the field shows while the user selects the suggestion with the arrow
   // keys.
-  WREN_SUGGESTION_TEXT_FILL = 2,
+  const char* fill;
   // For the default suggestion, the text to add after the caret, selected, as
   // Chrome completes inline. "" if there is none.
-  WREN_SUGGESTION_TEXT_INLINE = 3,
+  const char* inline_completion;
   // The keyword that Tab enters keyword mode with, such as "youtube.com", and
   // the name for its chip, such as "YouTube". Chrome's chip then says "Search
   // YouTube". Each is "" if there is none.
-  WREN_SUGGESTION_TEXT_KEYWORD = 4,
-  WREN_SUGGESTION_TEXT_KEYWORD_NAME = 5,
+  const char* keyword;
+  const char* keyword_name;
   // The header of the group the suggestion starts or belongs to, such as
   // "Recent searches", if Chrome shows one. "" if there is none.
-  WREN_SUGGESTION_TEXT_GROUP = 6,
+  const char* group;
   // The URL the suggestion goes to. "" for one that does not navigate.
-  WREN_SUGGESTION_TEXT_URL = 7,
-} WrenSuggestionText;
+  const char* url;
+  // The styles of `contents`, in order.
+  const WrenTextStyle* contents_styles;
+  size_t contents_style_count;
+  // The styles of `description`, in order.
+  const WrenTextStyle* description_styles;
+  size_t description_style_count;
+} WrenSuggestion;
 
-// Copies one of the suggestion's texts, in UTF-8. Returns the length needed,
-// including the NUL.
-WREN_API size_t Wren_CopySuggestionText(WrenBrowser* browser,
-                                        size_t index,
-                                        WrenSuggestionText text,
-                                        char* buffer,
-                                        size_t size);
+typedef struct WrenOmnibox {
+  WrenOmniboxResult result;
+  // True once Chromium expects no more suggestions for this query.
+  bool done;
+  const WrenSuggestion* suggestions;
+  size_t suggestion_count;
+} WrenOmnibox;
 
-// Bits of WrenTextStyle.style, for drawing a suggestion's text as Chrome does.
-typedef enum WrenTextStyleBits {
-  // An address.
-  WREN_TEXT_URL = 1u << 0,
-  // Text that matches what was typed. Chrome draws it bold.
-  WREN_TEXT_MATCH = 1u << 1,
-  // Helper text, drawn dimmed.
-  WREN_TEXT_DIM = 1u << 2,
-} WrenTextStyleBits;
-
-// A style that runs from `start`, in UTF-16 code units, to the next style's
-// start, or to the end of the text.
-typedef struct WrenTextStyle {
-  size_t start;
-  uint32_t style;
-} WrenTextStyle;
-
-// Copies the styles of a suggestion's CONTENTS or DESCRIPTION, in order, up
-// to `capacity` of them. Returns how many there are. Returns 0 for the other
-// texts.
-WREN_API size_t Wren_GetSuggestionStyles(WrenBrowser* browser,
-                                         size_t index,
-                                         WrenSuggestionText text,
-                                         WrenTextStyle* styles,
-                                         size_t capacity);
+// Reads the Browser's current suggestions into an owned copy, freed with
+// Wren_Free. There are none before a query, and none after Wren_StopOmnibox.
+WREN_API WrenResult Wren_CopyOmnibox(WrenBrowser* browser,
+                                     WrenOmnibox** omnibox);
 
 // Copies the page's favicon for a suggestion of a page, that is of kind URL,
 // HISTORY, BOOKMARK or OPEN_TAB. The PNG is at the largest scale Chromium
@@ -277,7 +251,7 @@ WREN_API size_t Wren_CopySuggestionIconPNG(WrenBrowser* browser,
                                            size_t size);
 
 // Opens a suggestion as Chrome does when the user chooses it. The app then
-// clears its field and calls Wren_OmniboxStop, as Chrome resets its field.
+// clears its field and calls Wren_StopOmnibox, as Chrome resets its field.
 //
 // Returns WREN_ERROR_INVALID_ARGUMENT for an index out of range, and for
 // WREN_OPEN_SWITCH_TO_TAB on a suggestion without has_tab.

@@ -14,7 +14,7 @@
 // any number of entries, each with a key of its own.
 //
 // An app that never sets a list has the default list
-// (Wren_GetDefaultShortcuts): Chrome's keys for Chromium's commands, such as
+// (Wren_CopyDefaultShortcuts): Chrome's keys for Chromium's commands, such as
 // Command-T for a new tab and Command-1 for the first tab.
 //
 // Entries run for a key in the page of a tab, DevTools' included, and of a web
@@ -53,7 +53,7 @@ extern "C" {
 #endif
 
 // Bits of WrenShortcut.modifiers.
-typedef enum WrenShortcutModifier {
+typedef enum WrenShortcutModifiers {
   // Command on macOS, Control elsewhere.
   WREN_SHORTCUT_MODIFIER_PRIMARY = 1u << 0,
 
@@ -62,7 +62,7 @@ typedef enum WrenShortcutModifier {
   WREN_SHORTCUT_MODIFIER_ALT = 1u << 2,
   // Control on macOS, as well as WREN_SHORTCUT_MODIFIER_PRIMARY.
   WREN_SHORTCUT_MODIFIER_CONTROL = 1u << 3,
-} WrenShortcutModifier;
+} WrenShortcutModifiers;
 
 // When an entry runs, for a key in a page.
 typedef enum WrenShortcutMoment {
@@ -101,7 +101,7 @@ typedef struct WrenShortcut {
   //   item's key equivalent does. Elsewhere it matches the key in the place
   //   of a US layout's.
   const char* key;
-  // WrenShortcutModifier bits.
+  // WrenShortcutModifiers bits.
   uint32_t modifiers;
   // The app's action, 1 to 256 bytes, which on_shortcut reports as given.
   // NULL for a command. It may be a main menu item's ID, so that the item
@@ -133,8 +133,12 @@ typedef struct WrenShortcut {
 WREN_API WrenResult Wren_SetShortcuts(const WrenShortcut* shortcuts,
                                       size_t count);
 
-// Copies the default list into `shortcuts`, up to `count` entries, and
-// returns how many entries it has. A count of 0 copies nothing.
+typedef struct WrenShortcutList {
+  const WrenShortcut* shortcuts;
+  size_t shortcut_count;
+} WrenShortcutList;
+
+// Reads the default shortcut list into an owned copy, freed with Wren_Free.
 //
 // It has Chrome's keys on this platform for each command WrenCommands.h names
 // that Chrome gives a key, from Chromium's own tables. Each command's first
@@ -143,9 +147,7 @@ WREN_API WrenResult Wren_SetShortcuts(const WrenShortcut* shortcuts,
 // after the text editing, and Escape for CLOSE_FIND after the page. An app
 // adds its own entries to it, or leaves some out, and sets the result. The
 // entries may change in any release, with Chromium's keys.
-//
-// The strings are Wren's, valid for the life of the process.
-WREN_API size_t Wren_GetDefaultShortcuts(WrenShortcut* shortcuts, size_t count);
+WREN_API WrenResult Wren_CopyDefaultShortcuts(WrenShortcutList** shortcuts);
 
 // A key that ran an entry, as on_shortcut gets it (WrenAppDelegate.h).
 // Strings are valid only during the call.

@@ -1,12 +1,12 @@
 # The C API
 
-Underneath the Swift SDK and the Rust SDK, Wren Runtime is a C API, so you can use it directly from C, Objective-C or C++, or wrap it in any language that can call C. Everything in these guides works from C, because the SDKs call the same functions. This page explains the rules every function follows, so the headers make sense.
+Both the Swift SDK and the Rust SDK are thin wrappers over Wren Runtime's C API. You can call the C API directly from C, Objective-C, or C++, or write bindings for another language. Every feature documented in these guides maps to functions in `include/Wren.h` and the headers it includes.
 
-The headers are the reference, and their comments are the full contract. A release has them in `include`, with a module map that names the module `CWren`. Each Swift and Rust item's comment names the C function it calls.
+The header comments are the complete contract. Every release ships the headers in `include/` with a Clang module map (`CWren`).
 
-## A first app in Objective-C
+## Minimal Objective-C example
 
-This is the app from [Getting started](getting-started.md), in Objective-C:
+This is the [Getting started](getting-started.md) single-window browser written directly against the C API in Objective-C:
 
 ```objc
 #import <AppKit/AppKit.h>
@@ -16,15 +16,16 @@ static WrenProfile* g_profile;
 static WrenBrowser* g_browser;
 static NSWindow* g_window;
 
-static void OnBrowserCreated(void* context, WrenBrowser* browser, WrenResult result) {
-  if (!browser) {
+static void OnBrowserCreated(void* context, WrenResult result, WrenBrowser* browser) {
+  if (result != WREN_OK || !browser) {
     Wren_Quit();
     return;
   }
-  g_browser = browser;  // one reference, ours to release
+  g_browser = browser;  // caller owns one reference
   g_window = [[NSWindow alloc]
       initWithContentRect:NSMakeRect(0, 0, 1100, 760)
-                styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                          NSWindowStyleMaskResizable
                   backing:NSBackingStoreBuffered
                     defer:NO];
   NSView* content = g_window.contentView;
@@ -36,12 +37,12 @@ static void OnBrowserCreated(void* context, WrenBrowser* browser, WrenResult res
   [g_window makeKeyAndOrderFront:nil];
 }
 
-static void OnProfileOpened(void* context, WrenProfile* profile, WrenResult result) {
-  if (!profile) {
+static void OnProfileOpened(void* context, WrenResult result, WrenProfile* profile) {
+  if (result != WREN_OK || !profile) {
     Wren_Quit();
     return;
   }
-  g_profile = profile;  // one reference, ours to release
+  g_profile = profile;  // caller owns one reference
   Wren_CreateBrowser(profile, "https://example.com", OnBrowserCreated, NULL);
 }
 
@@ -51,7 +52,6 @@ static void OnReady(void* context) {
 
 static void OnClosed(void* context, WrenResult result) {}
 
-// Required. This app shows one window, so it closes what Chromium opens.
 static void OnBrowserOpened(void* context, WrenBrowser* browser, WrenBrowserType type,
                             WrenBrowser* opener) {
   Wren_CloseBrowsers(&browser, 1, OnClosed, NULL);
@@ -89,124 +89,85 @@ int main(void) {
       .on_changed = OnChanged,
       .on_browser_closed = OnBrowserClosed,
   };
-  WrenExit status = Wren_Main(&startup, &delegate);
-  if (g_browser) {
-    Wren_ReleaseBrowser(g_browser);
-  }
-  if (g_profile) {
-    Wren_ReleaseProfile(g_profile);
-  }
+  WrenExitStatus status = Wren_Main(&startup, &delegate);
+  if (g_browser) Wren_ReleaseBrowser(g_browser);
+  if (g_profile) Wren_ReleaseProfile(g_profile);
   return status == WREN_EXIT_NORMAL ? 0 : (int)status;
 }
 ```
 
-Compile it against the release `wren install` linked, then bundle it, with a `wren-app.json` as in Getting started:
+Compile and bundle against the release linked by `wren install`:
 
 ```sh
 wren install
 xcrun clang -fobjc-arc -I .wren/runtime/include -F .wren/runtime \
   -framework "Wren Framework" -framework AppKit main.m -o MyBrowser
-wren bundle --executable MyBrowser \
-  --manifest wren-app.json --output MyBrowser.app
+wren bundle --executable MyBrowser --manifest wren-app.json --output MyBrowser.app
 ```
 
-## The headers
+## Header map
 
-`Wren.h` includes all the others, so it's the only one to include.
+Include `Wren.h` only; it includes every other public header:
 
-| Header | What's in it |
+| Header | Contents |
 | --- | --- |
-| `Wren.h` | Shared types and results, the versions, and work from other threads |
-| `WrenStartup.h` | `Wren_Main` and the startup settings |
-| `WrenChanges.h` | The changes Wren Runtime reports, and which fields of a tab changed |
-| `WrenAppDelegate.h` | Your app's callbacks, and the answers some of them return |
-| `WrenBrowser.h` | Profiles, their password manager and autofill, importing history, Browsers, several Browsers in one window, full screen and side panels |
-| `WrenCookies.h` | A Profile's cookies, reading, setting, deleting and watching them, and its cookie settings |
-| `WrenTabs.h` | Tabs, tab groups, a tab's view, DevTools, and what a tab is doing |
-| `WrenNavigation.h` | A tab's navigation, and asking your app about it |
-| `WrenCapture.h` | Pictures of a tab's page |
-| `WrenSplitTabs.h` | Two tabs side by side |
-| `WrenExtensions.h` | Extensions' buttons, a Profile's installed extensions, installing from the Chrome Web Store, and your app's own |
-| `WrenToolbar.h` | Where bubbles open from, page actions and site setting icons |
-| `WrenDownloads.h` | A Profile's downloads and download history, the download button, and the prompts before closing or quitting |
-| `WrenUI.h` | Chromium's popovers as requests, and the state behind them |
-| `WrenPrompts.h` | Chromium's prompts and toasts as data, and your app's own toasts |
-| `WrenOmnibox.h` | What the address field shows, and Chromium's suggestions |
-| `WrenBookmarks.h` | A Profile's bookmarks |
-| `WrenSession.h` | The last session, restoring it, its session data, and reopening closed tabs |
-| `WrenSchemes.h` | Your own URL schemes |
-| `WrenUserAgent.h` | The user agent pages see, by site and by tab |
-| `WrenWebView.h` | Web views, and messages with their pages |
-| `WrenMenus.h` | The main menu and context menus |
-| `WrenClipboard.h` | Text and URLs on the system clipboard |
-| `WrenApp.h` | Quitting, Warn Before Quitting and your own warning, relaunching, your updates on Chromium's About page, and being the default browser |
-| `WrenUnstableUI.h` | Chrome's own sentences and the layout of three bubbles, which can change in any release. See [Compatibility](compatibility.md). |
+| `Wren.h` | Core types (`WrenResult`, IDs, `WREN_INDEX_END`), API versions, `Wren_Free`, `Wren_PostToMainThread` |
+| `WrenStartup.h` | `Wren_Main`, `WrenStartup`, branding, keychain, DRM, switches, extensions, schemes, native hosts |
+| `WrenChanges.h` | `WrenChange`, `WrenChangeKind`, `WrenTabFields` |
+| `WrenAppDelegate.h` | `WrenAppDelegate` callbacks and answer enums |
+| `WrenProfile.h` | Persistent, ephemeral, and off-the-record Profiles, avatars, colors, browsing data, passwords, autofill |
+| `WrenHistory.h` | Importing browsing history from another browser |
+| `WrenBrowser.h` | Browser lifecycle, attaching views, workspaces, window bounds/state, fullscreen, side panels |
+| `WrenCookies.h` | Cookie CRUD, change watches, and third-party cookie / site data settings |
+| `WrenTabs.h` | Tab snapshots, views, media controls, groups, DevTools, input blocking |
+| `WrenSplitTabs.h` | Side-by-side split tabs |
+| `WrenInfoBars.h` | A tab's infobars: their text, icons, buttons, and links |
+| `WrenNavigation.h` | Navigation actions, `on_navigation`, `on_open_tab` |
+| `WrenCapture.h` | Asynchronous PNG/JPEG tab screenshots, and reading or watching a page's colours |
+| `WrenExtensions.h` | Installed extensions, toolbar actions, Web Store install, app extensions, in-process native messaging |
+| `WrenToolbar.h` | Named bubble anchors (`WREN_ANCHOR_*`), page actions, content-setting icons |
+| `WrenDownloads.h` | Recent downloads, download history, toolbar button state, cancel prompts |
+| `WrenUI.h` | Popover requests, QR codes, and stable data/actions for page info, extensions menu, zoom, find, bookmarks, content settings |
+| `WrenPrompts.h` | Stable data/actions for passwords, address, card, translate, permissions, and toasts |
+| `WrenOmnibox.h` | Address bar location state and autocomplete suggestions |
+| `WrenBookmarks.h` | Reading, searching, editing, and opening bookmarks |
+| `WrenSession.h` | Session restoration, tags, persistent IDs, excluded tabs, and recently closed tabs |
+| `WrenSchemes.h` | Custom URL scheme handlers |
+| `WrenUserAgent.h` | Default, per-site, and per-tab user agents and client hints |
+| `WrenWebView.h` | Web views, `<wren-view>`, anchors, Liquid Glass, scroll phases, and `wren` page messaging |
+| `WrenCommands.h` | Chromium's 65 built-in commands |
+| `WrenKeyboard.h` | Shortcut list (`Wren_SetShortcuts`) and raw page key events |
+| `WrenMenus.h` | Main menu and Dock / Jump List menu |
+| `WrenContextMenus.h` | App and page context menus |
+| `WrenClipboard.h` | System clipboard read and write |
+| `WrenApp.h` | Quitting, Warn Before Quitting, relaunching, About-page update status, default browser |
+| `WrenUnstableUI.h` | Unstable Chrome localized strings and bubble layouts (`WREN_UNSTABLE_UI_VERSION`) |
 
-## The rules every function follows
+## Core conventions
 
-### Threads and timing
+### Struct initialization and versions
 
-- **Call everything on the main thread, after `on_ready`.** The exceptions are `Wren_Main`, `Wren_GetAPIVersion`, `Wren_GetVersionInfo`, the functions that format and parse group and split IDs, and `Wren_PostToMainThread`.
-- **`Wren_PostToMainThread` works from any thread,** from just before `on_ready` until the event loop ends. It runs your function on the main thread, from the event loop, in the order each thread posted. Work still waiting when the event loop ends gets its `discard` function instead, on the main thread, before `Wren_Main` returns.
-- **Completion callbacks run later,** from the event loop, never inside the call that started them. That goes for `Wren_OpenProfile`, `Wren_CreateBrowser` and the rest.
-- **Most delegate callbacks run from the event loop,** including `on_changed`, `on_reopen` and `on_open_urls`, so they can call any function.
-- **Some run inside Chromium's call.** `on_popover`, `on_fullscreen`, `on_downloads_prompt`, `on_quit_prompt`, `on_quit_committed`, `on_navigation`, `on_context_menu`, `on_shortcut`, `on_key` and `on_open_tab` run while Chromium waits. Until they return, calls that change Browsers, tabs, navigation or popovers return `WREN_ERROR_NOT_ALLOWED`. `on_profile_extensions` also runs inside Chromium's call, and can make no Wren Runtime calls at all.
-- **Closing is a request.** `Wren_CloseTab`, `Wren_CloseTabs`, `Wren_CloseBrowsers` and `Wren_Quit` take effect after you return, and a page can cancel them. `Wren_CloseTabWithoutAsking` takes effect after you return too, and no page can cancel it. Every other call takes effect before it returns, and its `on_changed` record follows later.
+- Always initialize structs by field name (designated initializers in C) rather than by position; new fields can be added anywhere in a struct across releases.
+- Set `startup.api_version = WREN_API_VERSION` and `startup.unstable_ui_version = WREN_UNSTABLE_UI_VERSION`. Mismatches exit immediately with `WREN_EXIT_API_MISMATCH`.
 
-### Handles
+### Threads and re-entrancy
 
-`WrenProfile*` and `WrenBrowser*` are reference-counted.
+- Call Wren Runtime only on the main thread after `on_ready`. Exceptions: `Wren_Main`, `Wren_GetAPIVersion`, `Wren_GetVersionInfo`, group/split ID formatting/parsing, and `Wren_PostToMainThread`.
+- Every async completion callback uses `(void* context, WrenResult result, ...)` as its first two parameters and runs on a later turn of the event loop.
+- Synchronous callbacks invoked inside Chromium (`on_popover`, `on_fullscreen`, `on_downloads_prompt`, `on_quit_prompt`, `on_quit_committed`, `on_navigation`, `on_context_menu`, `on_shortcut`, `on_key`, `on_open_tab`) reject mutating calls with `WREN_ERROR_NOT_ALLOWED`; defer mutations with `Wren_PostToMainThread`. `on_profile_extensions` cannot make any Wren Runtime calls at all.
 
-- **A callback that creates or opens one gives you a reference.** Those are `WrenProfileCallback`, `WrenBrowserCallback` and `on_browser_opened`. Release it with `Wren_ReleaseProfile` or `Wren_ReleaseBrowser`.
-- **Every other handle is borrowed,** whether a callback passed it or a `Get` function returned it. Use it during the call, and retain it to keep it.
-- **A handle stays valid until you release it,** even after what it names has closed. Calls on it then return `WREN_ERROR_CLOSED` or do nothing.
-- **One Profile or Browser always has the same handle,** so you can compare handles with `==`.
+### Handles, IDs, and memory ownership
 
-`WrenWebView*` isn't counted. You own it from `Wren_CreateWebView` until `Wren_DestroyWebView`.
+- **`WrenProfile*` and `WrenBrowser*` are reference-counted.** Creation callbacks (`WrenProfileCallback`, `WrenBrowserCallback`, `on_browser_opened`) transfer one reference that you release with `Wren_ReleaseProfile` / `Wren_ReleaseBrowser`. Every other handle is borrowed; retain it if you store it. Pointer equality (`==`) compares identity.
+- **`WrenWebView*` is uniquely owned.** Created by `Wren_CreateWebView`, destroyed by `Wren_DestroyWebView`.
+- **Plain value IDs:** `WrenTabID`, `WrenTabGroupID`, `WrenSplitID`, `WrenPopoverID`, `WrenContextMenuID`, `WrenBookmarkID`, and `WrenDownloadID` need no release and are never reused within a process.
+- **Snapshots (`Wren_Copy*` returning a struct pointer):** Multi-field and list reads allocate one contiguous snapshot containing all nested arrays and strings. Release it with a single call to `Wren_Free(ptr)`.
+- **Two-pass string and PNG copies:** For `Wren_Copy*Text` and `Wren_Copy*PNG`, pass `(NULL, 0)` to query the required byte length (including the trailing NUL for UTF-8 strings; 0 if no image exists), allocate a buffer, and call again.
 
-Tabs, tab groups, splits and popover requests are plain values: `WrenTabID`, `WrenTabGroupID`, `WrenSplitID` and `WrenPopoverID`. There's nothing to release, and Chromium never reuses an ID while the process runs. Group and split IDs also have a text form, for a page or a file, from `Wren_FormatTabGroupID` and `Wren_ParseTabGroupID`, and their split versions.
+### Native views
 
-### Views
+Native views are passed as `void*`: an `NSView*` on macOS, or an `HWND` on Windows. Views returned by Wren Runtime (`Wren_GetTabView`, `Wren_GetSidePanelView`, `Wren_GetWebViewNativeView`) are borrowed; views you pass in (`Wren_AttachBrowserToView`, `Wren_SetAnchor`) are held weakly.
 
-A view is passed as a `void*`, and is an `NSView*`. Views you get back, such as from `Wren_GetTabView`, `Wren_GetSidePanelView` and `Wren_GetWebViewNativeView`, are borrowed. Wren Runtime holds the views you pass in weakly, such as to `Wren_AttachBrowserToView` and `Wren_SetAnchor`.
+## Writing bindings for another language
 
-### Strings and images
-
-Strings are UTF-8. A string you pass in only needs to be valid during the call.
-
-Strings come out through `Copy` functions, which fill your buffer and return the size needed, including the final NUL. To read a string of any length, ask for its size first:
-
-```c
-size_t needed = Wren_CopyTabText(tab, WREN_TAB_TEXT_URL, NULL, 0);
-char* url = malloc(needed);
-Wren_CopyTabText(tab, WREN_TAB_TEXT_URL, url, needed);
-```
-
-When something has more than one string, one call copies them all, and an enum says which. A tab's title, URL and media texts come from `Wren_CopyTabText`, with `WREN_TAB_TEXT_TITLE` and the other kinds of `WrenTabText`. A download, a popover request and a Profile's bookmarks work the same way. A kind that doesn't apply, such as a card's name on a passwords prompt, copies "" and returns 1, and so does a value outside the enum.
-
-Images come out the same way, as PNG bytes. The function returns the PNG's size, and copies it only if your buffer is big enough. 0 means there's no image.
-
-### Results
-
-Functions that can fail return a `WrenResult`, where `WREN_OK` is 0. `Wren.h` explains each other value beside the enum.
-
-### State and changes
-
-You read state into a struct you supply, as with `Wren_GetTabState` and `Wren_GetSidePanelState`. `on_changed` tells you what to read again. Each `WrenChange` has a kind, and for a tab, the bits of `tab_fields` that changed. The records are valid only during the call.
-
-### Versions
-
-Set `WrenStartup.api_version` to `WREN_API_VERSION`, and `WrenStartup.unstable_ui_version` to `WREN_UNSTABLE_UI_VERSION`. If either differs from the framework's, `Wren_Main` returns `WREN_EXIT_API_MISMATCH`, which happens when an app is bundled with a different release from the one it was compiled against. [Compatibility](compatibility.md) says what each version promises.
-
-## Wrapping it in another language
-
-The C API is designed to be wrapped. It uses plain C types, has no macros that matter beyond constants, gives every callback a `void* context`, and has no ownership rules beyond the two above.
-
-The Swift SDK, in a release's `wren-swift` under `Sources/Wren`, and the Rust SDK, in `wren-rust`, show how. The Rust SDK's `wren::sys` is the C API as bindgen made it. Both follow the same patterns:
-
-- a class or an owner for each counted handle
-- a value type for each ID
-- a closure boxed as a callback's context
-- `Copy` functions wrapped to return strings and data
-
-C, Swift and Rust are the supported languages.
+The C API uses plain C types, avoids function-like macros, passes `void* context` to every callback, and follows uniform memory rules. See the Swift SDK (`wren-swift/Sources/Wren`) and Rust SDK (`wren-rust/src`, which generates raw bindings via `bindgen` under `wren::sys`) in any release for complete examples.

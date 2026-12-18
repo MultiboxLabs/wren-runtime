@@ -38,7 +38,7 @@ typedef enum WrenKeychain {
 // own from data (Wren_SetMainMenu, WrenMenus.h), or edit or replace
 // NSApp.mainMenu itself. Windows has no menu bar. There Wren installs no
 // menu.
-typedef enum WrenMenu {
+typedef enum WrenDefaultMenu {
   // App, File, Edit, View and Window menus, like Electron's default. The View
   // menu's Reload, Force Reload, Toggle Developer Tools and zoom items act on
   // the key window's Browser, the one attached to a view in it. Its Quit item
@@ -52,7 +52,7 @@ typedef enum WrenMenu {
   // UI Wren lacks, such as Name Window, are disabled. Edit it like any NSMenu.
   // An item copied from it keeps its target.
   WREN_MENU_CHROMIUM = 1,
-} WrenMenu;
+} WrenDefaultMenu;
 
 // The release channel Chromium reports, as Chrome reports its own. Chromium
 // opens some extension APIs, such as the processes permission, only on the
@@ -81,6 +81,38 @@ typedef enum WrenManifestV2 {
   // All of them, an unpacked one the user loads among them.
   WREN_MANIFEST_V2_ALL = 2,
 } WrenManifestV2;
+
+// The look of the dialogs and popovers Chromium draws itself, such as a page's
+// alerts, permission prompts, page info and the certificate viewer, and of
+// the bubble that says how to leave full screen. It doesn't change Chromium's
+// pages, such as Settings, or the popovers the app draws itself from their
+// state.
+typedef enum WrenDialogLook {
+  // Chromium's own, as in Chrome.
+  WREN_DIALOG_LOOK_CHROMIUM = 0,
+  // The platform's, in light and dark: the system's dialog background, the
+  // user's accent colour for the default button, and a neutral fill for the
+  // others; rounded corners on every dialog, including the certificate
+  // viewer (a macOS alert's or Windows 11's); and a compact, rounded
+  // full-screen bubble.
+  WREN_DIALOG_LOOK_PLATFORM = 1,
+} WrenDialogLook;
+
+// The look of the window a page's video plays in when it goes Picture in
+// Picture. A Document Picture-in-Picture window is a Browser
+// (WREN_BROWSER_PICTURE_IN_PICTURE) and keeps the app's look.
+typedef enum WrenPictureInPictureLook {
+  // Chromium's own, as in Chrome.
+  WREN_PICTURE_IN_PICTURE_LOOK_CHROMIUM = 0,
+  // The platform's: rounded corners, and controls that fade in over the
+  // video while the pointer is on it, laid out as the system's own player
+  // lays them out. On macOS the controls are Liquid Glass, and two fingers
+  // on the trackpad move the window, which springs into the nearest corner
+  // of the screen (or the corner a flick throws it towards). On Windows
+  // they're plain glyphs with a circle under the pointer. The page's origin
+  // doesn't show, and a double-click on the video goes back to its tab.
+  WREN_PICTURE_IN_PICTURE_LOOK_PLATFORM = 1,
+} WrenPictureInPictureLook;
 
 // How Chromium starts. Wren reads every field before Wren_Main hands control
 // to Chromium. It copies the strings and the icons.
@@ -112,7 +144,7 @@ typedef struct WrenStartup {
   const char* const* chromium_switches;
   size_t chromium_switch_count;
 
-  WrenMenu menu;
+  WrenDefaultMenu menu;
   // Optional. The app's name in Chromium's own UI, in place of "Chromium",
   // "Chrome" and "Google Chrome". Chromium's own UI is its WebUI pages, such as
   // Settings and the New Tab page, and its dialogs, prompts and toasts.
@@ -218,12 +250,37 @@ typedef struct WrenStartup {
   // WREN_EXIT_INVALID_STARTUP.
   const WrenUserAgent* user_agent;
   // Experimental. Enables DRM, as far as the platform supports it.
-  // On Windows it is PlayReady, which needs Windows 11 on x64 and a GPU with
-  // hardware-secure decryption.
+  // On Windows it is PlayReady on x64, at both of its security levels:
+  // software-secure (SL2000) on Windows 10 2004 or later, and hardware-secure
+  // (SL3000) on Windows 11 with a GPU that has it.
   bool drm;
+  // Experimental. macOS only; ignored on Windows. When a tab's page starts Sign
+  // in with Apple, macOS's own Sign in with Apple sheet opens over the app's
+  // window, as in Safari, in place of Apple's sign-in page. The page gets
+  // Apple's answer as it would from that page. WrenTabState.sign_in_with_apple
+  // tells the app while the sheet is open.
+  //
+  // It uses an undocumented macOS service (AppSSO), the one Safari uses,
+  // because macOS has no documented API for it. Apple may change or remove
+  // the service in any macOS release; if it does, pages use Apple's sign-in
+  // page as before.
+  //
+  // macOS answers only an app signed with the
+  // com.apple.developer.web-browser.public-key-credential entitlement, which
+  // Apple grants on request and which needs a provisioning profile. Without
+  // it, or in an ad hoc signed build, pages use Apple's sign-in page.
+  bool sign_in_with_apple;
+  // Optional. The look of Chromium's dialogs and popovers. 0 is
+  // WREN_DIALOG_LOOK_CHROMIUM. A value outside WrenDialogLook ends Wren_Main
+  // with WREN_EXIT_INVALID_STARTUP.
+  WrenDialogLook dialog_look;
+  // Optional. The look of a page's video in Picture in Picture. 0 is
+  // WREN_PICTURE_IN_PICTURE_LOOK_CHROMIUM. A value outside
+  // WrenPictureInPictureLook ends Wren_Main with WREN_EXIT_INVALID_STARTUP.
+  WrenPictureInPictureLook picture_in_picture_look;
 } WrenStartup;
 
-typedef enum WrenExit {
+typedef enum WrenExitStatus {
   WREN_EXIT_NORMAL = 0,
   // The startup settings or the delegate were invalid, and Chromium never
   // started. Wren prints the reason to stderr.
@@ -236,7 +293,7 @@ typedef enum WrenExit {
   // WrenStartup.api_version is not this framework's WREN_API_VERSION, or
   // unstable_ui_version is not its WREN_UNSTABLE_UI_VERSION.
   WREN_EXIT_API_MISMATCH = 4,
-} WrenExit;
+} WrenExitStatus;
 
 // Runs Chromium's browser process in this process. It creates NSApplication
 // and runs its event loop, in place of NSApplicationMain. On Windows it runs
@@ -246,20 +303,20 @@ typedef enum WrenExit {
 // Handles the app still holds stay valid after it returns. They report
 // closed. The app may release them then, as an object that owns one does when
 // it is destroyed, or not at all.
-WREN_API WrenExit Wren_Main(const WrenStartup* startup,
-                            const WrenAppDelegate* delegate);
+WREN_API WrenExitStatus Wren_Main(const WrenStartup* startup,
+                                  const WrenAppDelegate* delegate);
 
 #if defined(_WIN32)
 // The app's entry on Windows. The app is a DLL, and its executable is Wren's,
 // renamed. The DLL exports a function of this type named WrenAppMain, with C
 // linkage:
 //
-//   __declspec(dllexport) WrenExit WrenAppMain(void) { ... }
+//   __declspec(dllexport) WrenExitStatus WrenAppMain(void) { ... }
 //
 // Wren calls it once, in the browser process only, on the main thread, before
 // Chromium starts. It calls Wren_Main once, on that thread, and returns what
 // Wren_Main returns, which becomes the process's exit code.
-typedef WrenExit (*WrenAppMainFunction)(void);
+typedef WrenExitStatus (*WrenAppMainFunction)(void);
 #endif
 
 #ifdef __cplusplus

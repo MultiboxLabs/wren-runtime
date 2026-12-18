@@ -2,11 +2,12 @@
 // Use of this source code requires permission from Multibox Labs; see the
 // LICENSE file.
 
-// Wren: Profiles and Browsers (C API). Wren.h includes this header. Wren.h
-// also explains threads, handles and strings.
+// Wren: Browsers and their windows (C API). Wren.h includes this header.
+// Wren.h also explains threads, handles and strings.
 //
-// This header covers Profiles, Browsers and the windows that show them. That
-// includes several Browsers in one window, full screen and the side panel.
+// This header covers Browsers and the windows that show them, including
+// several Browsers in one window, full screen and the side panel. Profiles are
+// in WrenProfile.h and history in WrenHistory.h.
 
 #ifndef WREN_PUBLIC_WREN_BROWSER_H_
 #define WREN_PUBLIC_WREN_BROWSER_H_
@@ -16,370 +17,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-// --- Profiles ---------------------------------------------------------------
-
-// Receives one reference to the Profile on success. On failure it receives
-// NULL and the reason.
-typedef void (*WrenProfileCallback)(void* context,
-                                    WrenProfile* profile,
-                                    WrenResult result);
-
-// Opens a Profile by its ID. That may be a persistent Profile, which Chromium
-// loads if needed, or an off-the-record or ephemeral Profile that is open.
-// NULL opens the startup Profile: the one Chromium started this launch on.
-// As in Chrome, that is the persistent Profile whose Browser was active last,
-// and "Default" in a new user_data_dir. It stays the same until the app quits,
-// unless it is deleted (see Wren_DeleteProfile).
-WREN_API void Wren_OpenProfile(const char* id,
-                               WrenProfileCallback callback,
-                               void* context);
-
-// Creates a persistent Profile. With an empty or NULL name, Chromium chooses
-// one.
-WREN_API void Wren_CreateProfile(const char* display_name,
-                                 WrenProfileCallback callback,
-                                 void* context);
-
-// Creates an ephemeral Profile.
-WREN_API void Wren_CreateEphemeralProfile(WrenProfileCallback callback,
-                                          void* context);
-
-// Gets the off-the-record Profile of a persistent or ephemeral Profile.
-// `*result` receives one reference.
-WREN_API WrenResult Wren_GetOffTheRecordProfile(WrenProfile* original,
-                                                WrenProfile** result);
-
-// While the app holds a reference to a persistent or ephemeral Profile,
-// Chromium keeps the Profile loaded. A Profile that Wren_OpenProfile,
-// Wren_CreateProfile or Wren_CreateEphemeralProfile handed over closes once
-// the app has released every reference, unless one of its Browsers is open.
-// Any other Profile Chromium loads, such as the startup Profile before the app
-// opens it, stays loaded until its first Browser opens, as in Chrome.
-WREN_API void Wren_RetainProfile(WrenProfile* profile);
-WREN_API void Wren_ReleaseProfile(WrenProfile* profile);
-
-WREN_API bool Wren_IsProfileOpen(WrenProfile* profile);
-WREN_API WrenProfileKind Wren_GetProfileKind(WrenProfile* profile);
-// Returns the Profile an off-the-record Profile belongs to. For any other
-// Profile, returns `profile` itself. Borrowed.
-WREN_API WrenProfile* Wren_GetOriginalProfile(WrenProfile* profile);
-
-// Copies the Profile's ID, in UTF-8, and returns the length needed, including
-// the NUL. A persistent or ephemeral Profile's ID is its directory name. An
-// off-the-record Profile's ID is its original Profile's ID followed by
-// ":off-the-record".
-WREN_API size_t Wren_CopyProfileID(WrenProfile* profile,
-                                   char* buffer,
-                                   size_t size);
-
-// Renames a persistent Profile, as Chrome's settings page does. `name` is
-// UTF-8, and Wren trims whitespace at either end. The list has the new name
-// when the call returns, and WREN_CHANGE_PROFILES reports it. Returns
-// WREN_ERROR_INVALID_ARGUMENT for a name that is empty after trimming, or for
-// an off-the-record or ephemeral Profile, and WREN_ERROR_CLOSED once the
-// Profile has closed.
-WREN_API WrenResult Wren_RenameProfile(WrenProfile* profile, const char* name);
-
-// Deletes a persistent Profile, as Chrome's profile picker does. `callback`
-// gets the result.
-//
-// First Wren closes the Profile's Browsers and those of its off-the-record
-// Profiles, as quitting closes them. Each page's beforeunload may ask. If one
-// cancels, nothing is deleted, and `callback` gets WREN_ERROR_CANCELLED. Then
-// Chromium cancels the Profile's downloads in progress without asking, and
-// removes its data. Its directory goes when the app quits.
-//
-// When `callback` gets WREN_OK, the Profile's handle and those of its
-// off-the-record Profiles have closed, and so have their web views' pages.
-// WREN_CHANGE_PROFILE_CLOSED reports each handle the app has. The list no
-// longer has the Profile, and Wren_OpenProfile refuses its ID. The startup
-// Profile can be deleted too. Wren_OpenProfile(NULL) then opens the persistent
-// Profile that Chromium moves to, as Chrome does: the one whose Browser was
-// active last, or another listed Profile. Unless an ephemeral Profile's
-// Browser was active last, the next launch starts on that Profile too. It
-// stays the startup Profile until the app quits, unless it is deleted too.
-//
-// A delete from Chromium's own pages, such as chrome://profile-picker in a
-// tab, closes the handles and pages the same way.
-//
-// `callback` gets one of these errors without anything being done:
-//
-// - WREN_ERROR_INVALID_ARGUMENT for an off-the-record or ephemeral Profile.
-// - WREN_ERROR_CLOSED once the Profile has closed.
-// - WREN_ERROR_NOT_ALLOWED for the last persistent Profile, which Chrome
-//   would replace with a new one, one being deleted already, one with a
-//   Browser in a Wren_CloseBrowsers request, or while a quit is under way.
-WREN_API void Wren_DeleteProfile(WrenProfile* profile,
-                                 WrenResultCallback callback,
-                                 void* context);
-
-// Which of a listed Profile's strings Wren_CopyProfileListText copies.
-typedef enum WrenProfileListText {
-  // The Profile's ID, its directory name, as Wren_CopyProfileID gives it.
-  WREN_PROFILE_LIST_TEXT_ID = 0,
-  // The Profile's name, as Chrome's Profile menu shows it.
-  WREN_PROFILE_LIST_TEXT_NAME = 1,
-} WrenProfileListText;
-
-// The persistent Profiles in user_data_dir, loaded or not: their number, and
-// the ID and name of each. Wren_CopyProfileListText returns the length
-// needed, including the NUL. It copies "" for an index past the end, and for
-// a value outside WrenProfileListText.
-WREN_API size_t Wren_GetProfileListCount(void);
-WREN_API size_t Wren_CopyProfileListText(size_t index,
-                                         WrenProfileListText text,
-                                         char* buffer,
-                                         size_t size);
-// Gets the avatar ID of the Profile at `index` into `avatar`. Returns false
-// if there is no Profile at `index`.
-WREN_API bool Wren_GetProfileListAvatar(size_t index, size_t* avatar);
-// Copies a listed Profile's avatar as a PNG, as Chromium draws it, loaded or
-// not: the placeholder in the Profile's colours, or Chromium's picture.
-// `id` is the Profile's ID. `points` is 1 to 1024 and `scale` is at most 4.
-//
-// Chromium downloads a picture's large image from www.gstatic.com once, as
-// Chrome does, and draws the small one built into it until then.
-// WREN_CHANGE_PROFILES reports the large one.
-//
-// Returns the PNG's size, and copies it only if `size` is large enough.
-// Returns 0 if no listed Profile has the ID.
-WREN_API size_t Wren_CopyProfileAvatarPNG(const char* id,
-                                          int points,
-                                          double scale,
-                                          uint8_t* buffer,
-                                          size_t size);
-
-// --- Avatars and colours ----------------------------------------------------
-
-// The avatars Chrome's settings page offers, in its order: their number, and
-// the ID of each. The first is the placeholder, a silhouette in the
-// Profile's colours. The rest are Chromium's pictures. An avatar ID is
-// Chromium's own, the same from one version to the next.
-// Wren_GetAvatarAt returns SIZE_MAX, an ID Chromium does not know, for an
-// index out of range.
-WREN_API size_t Wren_GetAvatarCount(void);
-WREN_API size_t Wren_GetAvatarAt(size_t index);
-// Copies the avatar's label in UTF-8, such as "Avatar cat", and returns the
-// length needed, including the NUL. Returns 0 for an ID Chromium does not
-// know.
-WREN_API size_t Wren_CopyAvatarLabel(size_t avatar, char* buffer, size_t size);
-// Copies the avatar as a PNG, `points` square at `scale`, as the settings
-// page shows it: the placeholder in Chromium's default colours, and a
-// picture's small image. `points` is 1 to 1024 and `scale` is at most 4.
-//
-// Returns the PNG's size, and copies it only if `size` is large enough.
-// Returns 0 for an ID Chromium does not know.
-WREN_API size_t Wren_CopyAvatarPNG(size_t avatar,
-                                   int points,
-                                   double scale,
-                                   uint8_t* buffer,
-                                   size_t size);
-
-// Sets a persistent Profile's avatar, as Chrome's settings page does. Any ID
-// Chromium knows is accepted, including older ones it no longer offers. The
-// list has the new avatar when the call returns, and WREN_CHANGE_PROFILES
-// reports it. Returns WREN_ERROR_INVALID_ARGUMENT for an unknown ID, or for
-// an off-the-record or ephemeral Profile, and WREN_ERROR_CLOSED once the
-// Profile has closed.
-WREN_API WrenResult Wren_SetProfileAvatar(WrenProfile* profile, size_t avatar);
-
-// A persistent Profile's colour is its theme's, as in Chrome, where
-// chrome://settings/appearance sets it. Chromium makes its colours from it,
-// in light and dark. It keeps colours made from it with the Profile's list
-// entry, for its profile picker and the placeholder avatar. Wren keeps them
-// following the theme, even for a Profile with no Browser. WREN_CHANGE_PROFILES
-// reports a new colour, from the app or from Chromium's pages.
-//
-// Sets the colour, an opaque 0xFFRRGGBB, as Chrome's colour picker does.
-// Returns WREN_ERROR_INVALID_ARGUMENT for a colour that is not opaque, or for
-// an off-the-record or ephemeral Profile, and WREN_ERROR_CLOSED once the
-// Profile has closed.
-WREN_API WrenResult Wren_SetProfileColor(WrenProfile* profile, uint32_t color);
-// Goes back to Chromium's default colours, as the picker's default does.
-// Returns the errors Wren_SetProfileColor returns.
-WREN_API WrenResult Wren_ResetProfileColor(WrenProfile* profile);
-// Gets the colour set, by the app or in Chromium's pages, into `color`.
-// Returns false if the Profile has none, or has closed, or is not
-// persistent.
-WREN_API bool Wren_GetProfileColor(WrenProfile* profile, uint32_t* color);
-
-// --- Clearing browsing data -------------------------------------------------
-
-// The kinds of data Chrome's Clear browsing data dialog clears.
-typedef enum WrenBrowsingData {
-  WREN_BROWSING_DATA_HISTORY = 1u << 0,
-  WREN_BROWSING_DATA_DOWNLOADS = 1u << 1,
-  // Cached images and files.
-  WREN_BROWSING_DATA_CACHE = 1u << 2,
-  // Cookies and the storage of websites.
-  WREN_BROWSING_DATA_SITE_DATA = 1u << 3,
-  // Autofill's form data.
-  WREN_BROWSING_DATA_FORM_DATA = 1u << 4,
-  // Permissions and other settings the user gave sites.
-  WREN_BROWSING_DATA_SITE_SETTINGS = 1u << 5,
-  // The storage of installed web apps' sites.
-  WREN_BROWSING_DATA_HOSTED_APPS_DATA = 1u << 6,
-} WrenBrowsingData;
-
-// The periods the dialog offers. Each but the last ends now.
-typedef enum WrenTimePeriod {
-  WREN_TIME_PERIOD_LAST_15_MINUTES = 0,
-  WREN_TIME_PERIOD_LAST_HOUR = 1,
-  WREN_TIME_PERIOD_LAST_DAY = 2,
-  WREN_TIME_PERIOD_LAST_WEEK = 3,
-  WREN_TIME_PERIOD_FOUR_WEEKS = 4,
-  WREN_TIME_PERIOD_ALL_TIME = 5,
-  // Everything older than 30 days.
-  WREN_TIME_PERIOD_OLDER_THAN_30_DAYS = 6,
-} WrenTimePeriod;
-
-// Receives the result of Wren_ClearBrowsingData. With WREN_OK, `failed` has
-// the WrenBrowsingData bits of the kinds Chromium could not clear, or 0.
-typedef void (*WrenClearBrowsingDataCallback)(void* context,
-                                              WrenResult result,
-                                              uint32_t failed);
-
-// Clears the Profile's data of the kinds in `kinds`, WrenBrowsingData bits,
-// for `period`, as Chrome's Clear browsing data dialog does. Any kind of
-// Profile may be cleared. Site data is cleared for websites only: the app's
-// own scheme pages keep their storage, as Chromium's chrome:// pages do.
-// `callback` gets the result once Chromium has finished, from the event loop.
-// It is not called if the app quits first.
-//
-// `callback` gets one of these errors without anything being cleared:
-//
-// - WREN_ERROR_INVALID_ARGUMENT for no kinds, an unknown bit or an unknown
-//   period.
-// - WREN_ERROR_CLOSED once the Profile has closed.
-// - WREN_ERROR_NOT_ALLOWED for history or downloads where policy forbids
-//   deleting history (AllowDeletingBrowserHistory). Chrome's dialog skips
-//   them without saying.
-WREN_API void Wren_ClearBrowsingData(WrenProfile* profile,
-                                     uint32_t kinds,
-                                     WrenTimePeriod period,
-                                     WrenClearBrowsingDataCallback callback,
-                                     void* context);
-
-// --- Importing history ------------------------------------------------------
-//
-// For an app that brings the user over from another browser. The app reads
-// that browser's history itself.
-
-// A page of the user's history in another browser.
-typedef struct WrenHistoryEntry {
-  const char* url;
-  // The page's title, or NULL.
-  const char* title;
-  // The last visit, in milliseconds since 1970, UTC.
-  int64_t last_visit_ms;
-  // How often the user visited the page, and how often they typed its
-  // address. The address bar suggests a page typed once, visited 4 times, or
-  // visited in the past 3 days.
-  int32_t visit_count;
-  int32_t typed_count;
-} WrenHistoryEntry;
-
-// Receives the result of Wren_AddHistory. With WREN_OK, `added` is the number
-// of entries written.
-typedef void (*WrenAddHistoryCallback)(void* context,
-                                       WrenResult result,
-                                       size_t added);
-
-// Adds `entries` to the Profile's history, as Chromium's importer does. A page
-// history already has keeps its title and counts, and gains a visit at
-// `last_visit_ms`. Wren leaves out a URL history does not keep, such as
-// chrome:// and about: pages, and a last visit older than 90 days, which
-// Chromium would delete. `added` counts the rest. Chromium writes them to disk
-// within seconds, and at quit. An off-the-record Profile adds to its
-// original's. `callback` gets the result from the event loop.
-//
-// `callback` gets one of these errors without anything being added:
-//
-// - WREN_ERROR_INVALID_ARGUMENT for no Profile, NULL `entries` with a count,
-//   or an entry with a NULL or invalid URL, or a count below 0.
-// - WREN_ERROR_CLOSED once the Profile has closed.
-// - WREN_ERROR_NOT_ALLOWED inside on_popover.
-WREN_API void Wren_AddHistory(WrenProfile* profile,
-                              const WrenHistoryEntry* entries,
-                              size_t count,
-                              WrenAddHistoryCallback callback,
-                              void* context);
-
-// --- The password manager ---------------------------------------------------
-
-// Chromium's password manager in a Profile: saving and filling passwords, its
-// key in the address bar (WREN_PAGE_ACTION_PASSWORDS) and its prompts
-// (WREN_POPOVER_PASSWORDS). It is on unless the app turns it off. An app with
-// a password manager of its own, or an extension's, turns it off. Addresses,
-// payment methods and the values typed before in a field are autofill's
-// (Wren_SetAutofill).
-typedef struct WrenPasswordManagerState {
-  // On, as in Chrome. Off, Chromium offers to save no password, fills none,
-  // suggests none, signs in to no site, and shows no key or prompt. What is
-  // saved stays saved, and chrome://password-manager still lists it.
-  bool on;
-  // Policy sets the sites it is off for (PasswordManagerBlocklist), and
-  // Wren_SetPasswordManager refuses to change it.
-  bool managed;
-} WrenPasswordManagerState;
-
-// Fills `state`. An off-the-record Profile has its original's. Returns
-// WREN_ERROR_CLOSED once the Profile has closed.
-WREN_API WrenResult
-Wren_GetPasswordManagerState(WrenProfile* profile,
-                             WrenPasswordManagerState* state);
-
-// Turns the password manager on or off for `profile` and its off-the-record
-// Profile, and for later launches. Pages loaded from a moment after the call
-// follow it; a page already filled keeps its values. Off also turns Chrome's
-// "Offer to save passwords" and "Sign in automatically" off in Settings,
-// unless the user turned them on. On an off-the-record Profile, it sets its
-// original's.
-//
-// Returns WREN_ERROR_NOT_ALLOWED where policy sets it, or inside a callback
-// that runs inside Chromium's call, and WREN_ERROR_CLOSED once the Profile
-// has closed.
-WREN_API WrenResult Wren_SetPasswordManager(WrenProfile* profile, bool on);
-
-// --- Autofill ---------------------------------------------------------------
-
-// Chromium's autofill in a Profile: saving and filling addresses and payment
-// methods, offering again the values typed before in a field of the same name
-// (autocomplete), and its prompts to save an address or a card
-// (WREN_POPOVER_SAVE_ADDRESS and WREN_POPOVER_SAVE_CARD). It is on unless the
-// app or the user turns it off. Passwords are the password manager's: an app
-// that wants Chromium to fill nothing turns both off.
-typedef struct WrenAutofillState {
-  // On, as in Chrome, while either of Chrome's switches in Settings is on:
-  // "Save and fill addresses" (chrome://settings/addresses) and "Save and
-  // fill payment methods" (chrome://settings/payments). Off, Chromium saves,
-  // fills and suggests no address, no typed value, no card and no IBAN, and
-  // asks to save none. What is saved stays saved, and Settings still lists
-  // it. A page's own <datalist> suggestions still show.
-  bool on;
-  // Policy sets either switch (AutofillAddressEnabled or
-  // AutofillCreditCardEnabled), and Wren_SetAutofill refuses to change it.
-  bool managed;
-} WrenAutofillState;
-
-// Fills `state`. An off-the-record Profile has its original's. From the
-// first call for `profile`, the app hears WREN_CHANGE_AUTOFILL for it.
-// Returns WREN_ERROR_CLOSED once the Profile has closed.
-WREN_API WrenResult Wren_GetAutofillState(WrenProfile* profile,
-                                          WrenAutofillState* state);
-
-// Turns autofill on or off for `profile` and its off-the-record Profile, and
-// for later launches, by turning both of Settings' switches on or off. The
-// user may turn either back on in Settings, and the app hears it as
-// WREN_CHANGE_AUTOFILL. A page follows it from the next time a field asks
-// for suggestions; a page already filled keeps its values. On an
-// off-the-record Profile, it sets its original's. It may be called inside
-// on_popover.
-//
-// Returns WREN_ERROR_NOT_ALLOWED where policy sets either switch, and then
-// changes neither. Returns WREN_ERROR_CLOSED once the Profile has closed.
-WREN_API WrenResult Wren_SetAutofill(WrenProfile* profile, bool on);
 
 // --- Browsers ---------------------------------------------------------------
 
@@ -458,7 +95,7 @@ WREN_API bool Wren_IsBrowserOpen(WrenBrowser* browser);
 // Returns WREN_NO_BROWSER once the Browser has closed.
 WREN_API WrenBrowserID Wren_GetBrowserID(WrenBrowser* browser);
 WREN_API WrenBrowserType Wren_GetBrowserType(WrenBrowser* browser);
-// Returns the WrenWindowFeature bits that Chromium's own rule gives the
+// Returns the WrenWindowFeatures bits that Chromium's own rule gives the
 // Browser. The rule is Chromium's WindowFeatureController:
 //
 // - A page's popup has a title bar and a location bar.
@@ -478,16 +115,25 @@ WREN_API WrenProfile* Wren_GetBrowserProfile(WrenBrowser* browser);
 WREN_API size_t Wren_GetBrowserCount(void);
 WREN_API WrenBrowser* Wren_GetBrowserAt(size_t index);
 
+// The screen rectangle a Browser's window should have, in AppKit screen
+// coordinates (Wren_GetRequestedBounds).
+typedef struct WrenRequestedBounds {
+  // True if Chromium asked for a size (and optionally an origin).
+  bool has_bounds;
+  // True if `x` and `y` hold a requested position.
+  bool has_origin;
+  double x;
+  double y;
+  double width;
+  double height;
+} WrenRequestedBounds;
+
 // Reads the screen rectangle the Browser's window should have, in AppKit
 // screen coordinates. For a popup, that is what the page asked for in
 // window.open's features. For a restored Browser, it is the frame its window
-// had (WrenSession.h). x and y are NAN if the page gave no position. Returns
-// false if there is no rectangle.
-WREN_API bool Wren_GetRequestedBounds(WrenBrowser* browser,
-                                      double* x,
-                                      double* y,
-                                      double* width,
-                                      double* height);
+// had (WrenSession.h). Returns WREN_ERROR_CLOSED once the Browser has closed.
+WREN_API WrenResult Wren_GetRequestedBounds(WrenBrowser* browser,
+                                            WrenRequestedBounds* bounds);
 
 // A window's state, as Chromium reads it and asks for it. Full screen is apart
 // from these (Wren_SetFullscreen).
@@ -670,7 +316,7 @@ WREN_API WrenTabID Wren_GetFullscreenTab(WrenBrowser* browser);
 //
 // A Browser shows at most one panel at a time, as Chrome does. The app
 // decides where. It puts the Browser's side panel view where the panel
-// belongs, and shows it while WrenSidePanelState.open is true. Wren puts each
+// belongs, and shows it while WrenSidePanel.open is true. Wren puts each
 // panel's page in that view.
 //
 // Panels open from Chromium, such as from the New Tab page's Customize button,
@@ -684,7 +330,7 @@ WREN_API WrenTabID Wren_GetFullscreenTab(WrenBrowser* browser);
 // Panels that Chromium draws without a page, such as Lens and About this site,
 // are not shown.
 
-typedef struct WrenSidePanelState {
+typedef struct WrenSidePanel {
   bool open;
   // The tab a per-tab panel belongs to. WREN_NO_TAB for a window's panel.
   WrenTabID tab;
@@ -698,31 +344,22 @@ typedef struct WrenSidePanelState {
   // Chromium's setting for which side the panel goes on, from Settings >
   // Appearance. It is a hint the app may follow.
   bool right_aligned;
-} WrenSidePanelState;
+  // Chromium's name for the open panel, or "" when none is open. Names include
+  // "ReadingList", "Bookmarks", "CustomizeChrome", and "Extension" followed by
+  // the extension's ID.
+  const char* id;
+  // The open panel's title, in Chromium's language, or "" when none is open.
+  const char* title;
+} WrenSidePanel;
 
 // Returns the Browser's side panel view, the same view for every panel.
 // Borrowed, and valid while the Browser handle is. NULL once the Browser has
 // closed.
 WREN_API void* Wren_GetSidePanelView(WrenBrowser* browser);
-WREN_API WrenResult Wren_GetSidePanelState(WrenBrowser* browser,
-                                           WrenSidePanelState* state);
-// Which of the open panel's strings Wren_CopySidePanelText copies.
-typedef enum WrenSidePanelText {
-  // Chromium's name for the open panel. Names include "ReadingList",
-  // "Bookmarks", "CustomizeChrome", and "Extension" followed by the
-  // extension's ID.
-  WREN_SIDE_PANEL_TEXT_ID = 0,
-  // The open panel's title, in Chromium's language.
-  WREN_SIDE_PANEL_TEXT_TITLE = 1,
-} WrenSidePanelText;
-
-// Copies one of the open panel's strings, in UTF-8, or "" if none is open.
-// Returns the length needed, including the NUL. A value outside
-// WrenSidePanelText copies "".
-WREN_API size_t Wren_CopySidePanelText(WrenBrowser* browser,
-                                       WrenSidePanelText text,
-                                       char* buffer,
-                                       size_t size);
+// Reads the Browser's side panel state, ID and title into an owned copy, freed
+// with Wren_Free. Returns WREN_ERROR_CLOSED once the Browser has closed.
+WREN_API WrenResult Wren_CopySidePanel(WrenBrowser* browser,
+                                       WrenSidePanel** panel);
 // Opens the panel with this ID, as Chromium names it, in the Browser or for
 // its active tab. WREN_CHANGE_SIDE_PANEL follows once the panel's page is
 // ready.
@@ -741,7 +378,7 @@ WREN_API WrenResult Wren_CloseSidePanel(WrenBrowser* browser);
 // launches. Every extension's panel shares one width. Chromium makes it no
 // narrower than its narrowest panel, 360 points. WREN_CHANGE_SIDE_PANEL
 // follows in every Browser of the Profile with a panel open. Read
-// WrenSidePanelState.width there.
+// WrenSidePanel.width there.
 //
 // Returns WREN_ERROR_PANEL_UNAVAILABLE when no panel is open.
 WREN_API WrenResult Wren_SetSidePanelWidth(WrenBrowser* browser, double width);

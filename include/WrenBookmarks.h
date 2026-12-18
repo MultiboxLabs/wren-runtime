@@ -29,7 +29,7 @@
 //   same ID. The user may also rename or remove the app's folder in
 //   chrome://bookmarks. So when a stored ID is gone, giving
 //   WREN_ERROR_BOOKMARK_UNAVAILABLE, the app looks for its folder again.
-// - A WrenBookmarkFolderID (WrenUI.h) is a WrenBookmarkID. For the bar, Other
+// - WrenPageBookmark.folder (WrenUI.h) is a WrenBookmarkID. For the bar, Other
 //   and Mobile, Chromium's ID of the folder and its constant name the same
 //   folder.
 
@@ -42,8 +42,6 @@
 extern "C" {
 #endif
 
-typedef int64_t WrenBookmarkID;
-#define WREN_NO_BOOKMARK 0
 // Chromium's four folders.
 #define WREN_BOOKMARKS_BAR (-1)
 #define WREN_OTHER_BOOKMARKS (-2)
@@ -70,6 +68,7 @@ WREN_API WrenResult Wren_GetBookmarksState(WrenProfile* profile,
                                            WrenBookmarksState* state);
 
 typedef struct WrenBookmarkItem {
+  WrenBookmarkID id;
   // True for a folder. False for a bookmark, which has a URL.
   bool folder;
   // True for one of Chromium's four folders, which cannot be renamed, moved or
@@ -97,38 +96,30 @@ typedef struct WrenBookmarkItem {
   int64_t added_ms;
   int64_t last_used_ms;
   int64_t folder_changed_ms;
-} WrenBookmarkItem;
-
-// Returns WREN_ERROR_BOOKMARK_UNAVAILABLE for an ID that names no item. That
-// is an item that was removed, or any ID before the bookmarks have loaded.
-WREN_API WrenResult Wren_GetBookmarkItem(WrenProfile* profile,
-                                         WrenBookmarkID item,
-                                         WrenBookmarkItem* state);
-// The number of items in a folder. 0 for anything that is not a folder.
-WREN_API size_t Wren_GetBookmarkChildCount(WrenProfile* profile,
-                                           WrenBookmarkID folder);
-// The folder's item at `index`, in the folder's order. WREN_NO_BOOKMARK past
-// the end.
-WREN_API WrenBookmarkID Wren_GetBookmarkChildAt(WrenProfile* profile,
-                                                WrenBookmarkID folder,
-                                                size_t index);
-// Which of an item's strings Wren_CopyBookmarkItemText copies.
-typedef enum WrenBookmarkItemText {
   // The item's title as Chrome shows it. For the four folders that is
   // Chromium's own name for them.
-  WREN_BOOKMARK_ITEM_TEXT_TITLE = 0,
+  const char* title;
   // A bookmark's URL. "" for a folder.
-  WREN_BOOKMARK_ITEM_TEXT_URL = 1,
-} WrenBookmarkItemText;
+  const char* url;
+} WrenBookmarkItem;
 
-// Copies one of the item's strings, in UTF-8. Returns the length needed,
-// including the NUL. An item the Profile does not have copies "", and so does
-// a value outside WrenBookmarkItemText.
-WREN_API size_t Wren_CopyBookmarkItemText(WrenProfile* profile,
+typedef struct WrenBookmarkList {
+  const WrenBookmarkItem* items;
+  size_t item_count;
+} WrenBookmarkList;
+
+// Reads one bookmark or folder into an owned copy, freed with Wren_Free.
+// Returns WREN_ERROR_BOOKMARK_UNAVAILABLE for an ID that names no item, or
+// before the bookmarks have loaded.
+WREN_API WrenResult Wren_CopyBookmarkItem(WrenProfile* profile,
                                           WrenBookmarkID item,
-                                          WrenBookmarkItemText text,
-                                          char* buffer,
-                                          size_t size);
+                                          WrenBookmarkItem** out);
+// Reads a folder's children in order into an owned copy, freed with Wren_Free.
+// Returns WREN_ERROR_BOOKMARK_UNAVAILABLE if `folder` does not name a folder
+// or before bookmarks have loaded.
+WREN_API WrenResult Wren_CopyBookmarkChildren(WrenProfile* profile,
+                                              WrenBookmarkID folder,
+                                              WrenBookmarkList** items);
 // Copies a bookmark's favicon as a PNG into `buffer` if it fits, and returns
 // the PNG's size in bytes, as Wren_CopyTabFaviconPNG (WrenTabs.h) does.
 //
@@ -142,24 +133,21 @@ WREN_API size_t Wren_CopyBookmarkItemIconPNG(WrenProfile* profile,
 
 // --- Finding -----------------------------------------------------------------
 //
-// Each call copies the IDs of what it finds into `items`, as many as `size`
-// holds, and returns how many it found. Neither ever finds Chromium's four
-// folders.
+// Each call returns an owned list of matching items, freed with Wren_Free.
+// Neither ever finds Chromium's four folders.
 
 // Finds the bookmarks of exactly `url`. The URL is compared as Chromium keeps
-// it, normalised for a trailing slash and the scheme's case. Finds nothing for
-// an invalid URL.
-WREN_API size_t Wren_FindBookmarksByURL(WrenProfile* profile,
-                                        const char* url,
-                                        WrenBookmarkID* items,
-                                        size_t size);
+// it, normalised for a trailing slash and the scheme's case. Returns an empty
+// list for an invalid URL.
+WREN_API WrenResult Wren_FindBookmarksByURL(WrenProfile* profile,
+                                            const char* url,
+                                            WrenBookmarkList** items);
 // Finds bookmarks and folders whose title has every word of `query`, and
 // bookmarks whose URL does. The matches are those chrome://bookmarks' search
 // finds, in no set order.
-WREN_API size_t Wren_SearchBookmarks(WrenProfile* profile,
-                                     const char* query,
-                                     WrenBookmarkID* items,
-                                     size_t size);
+WREN_API WrenResult Wren_SearchBookmarks(WrenProfile* profile,
+                                         const char* query,
+                                         WrenBookmarkList** items);
 
 // --- Changes -----------------------------------------------------------------
 //

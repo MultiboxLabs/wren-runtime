@@ -28,16 +28,10 @@
 extern "C" {
 #endif
 
-typedef enum WrenSplitLayout {
-  // The first tab on the left, the second on the right.
-  WREN_SPLIT_SIDE_BY_SIDE = 0,
-  // The first tab above the second.
-  WREN_SPLIT_STACKED = 1,
-} WrenSplitLayout;
-
 typedef struct WrenSplitState {
   // The first tab, on the left or at the top, then the second.
-  WrenTabID tabs[2];
+  WrenTabID first;
+  WrenTabID second;
 
   WrenSplitLayout layout;
   // The first tab's share of the width, or of the height, between 0 and 1.
@@ -61,7 +55,7 @@ WREN_API WrenResult Wren_SplitTabs(WrenTabID first,
 // active tab is already in a split.
 WREN_API WrenResult Wren_NewSplitTab(WrenBrowser* browser);
 // Ends the split. Both tabs stay open, where they are.
-WREN_API WrenResult Wren_Unsplit(WrenSplitID split);
+WREN_API WrenResult Wren_UnsplitTabs(WrenSplitID split);
 WREN_API WrenResult Wren_GetSplitState(WrenSplitID split,
                                        WrenSplitState* state);
 // Sets the first tab's share. `ratio` must be strictly between 0 and 1. Pass
@@ -91,7 +85,7 @@ WREN_API WrenResult Wren_SwapSplitTabs(WrenSplitID split);
 // Wren_AddTabsToGroup or Wren_UngroupTabs, given both of its tabs. A split
 // just outside a group stays where it is when it joins that group, and a split
 // at either end of its group stays where it is when it leaves.
-WREN_API WrenResult Wren_MoveTabSplit(WrenSplitID split, int index);
+WREN_API WrenResult Wren_MoveSplit(WrenSplitID split, size_t index);
 
 #ifdef __cplusplus
 }  // extern "C"

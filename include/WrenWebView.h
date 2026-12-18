@@ -115,9 +115,15 @@ typedef struct WrenWebViewOptions {
 // - drag_area_clicks without drags_window
 // - a Profile that has closed
 // - a call inside a callback that asks the app a question
-WREN_API WrenWebView* Wren_CreateWebView(WrenProfile* profile,
-                                         const char* url,
-                                         const WrenWebViewOptions* options);
+// Creates a web view showing `url` in `profile`, writing the handle to `*view`
+// (destroyed with Wren_DestroyWebView). Returns WREN_ERROR_INVALID_ARGUMENT
+// for a NULL `profile` or `view`, an invalid URL or bad options,
+// WREN_ERROR_CLOSED once `profile` has closed, and WREN_ERROR_NOT_ALLOWED
+// before on_ready or inside a synchronous callback.
+WREN_API WrenResult Wren_CreateWebView(WrenProfile* profile,
+                                       const char* url,
+                                       const WrenWebViewOptions* options,
+                                       WrenWebView** view);
 
 // Ends the page and the handle. The view leaves its window.
 WREN_API void Wren_DestroyWebView(WrenWebView* view);

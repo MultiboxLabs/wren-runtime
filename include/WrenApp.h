@@ -45,8 +45,9 @@ typedef struct WrenQuitWarningState {
   bool managed;
 } WrenQuitWarningState;
 
-// Fills `state`. Before on_ready and after quit, it is off.
-WREN_API void Wren_GetQuitWarningState(WrenQuitWarningState* state);
+// Fills `state`. Returns WREN_ERROR_INVALID_ARGUMENT for NULL `state`, and
+// WREN_ERROR_NOT_ALLOWED before on_ready or after quit.
+WREN_API WrenResult Wren_GetQuitWarningState(WrenQuitWarningState* state);
 
 // Turns Warn Before Quitting on or off for every Profile, and for later
 // launches. Returns WREN_ERROR_NOT_ALLOWED when policy sets it, as Chrome's
@@ -175,23 +176,24 @@ typedef enum WrenDefaultBrowser {
 typedef struct WrenDefaultBrowserState {
   WrenDefaultBrowser state;
   // False where the DefaultBrowserSettingEnabled policy is off. Chrome's
-  // Settings disable their button then, and Wren_SetAsDefaultBrowser refuses.
+  // Settings disable their button then, and Wren_SetDefaultBrowser refuses.
   bool can_set;
 } WrenDefaultBrowserState;
 
 // Receives the answer of Wren_GetDefaultBrowserState or
-// Wren_SetAsDefaultBrowser, from the event loop. `state` is NULL unless
+// Wren_SetDefaultBrowser, from the event loop. `state` is NULL unless
 // `result` is WREN_OK, and borrowed until the callback returns.
-typedef void (*WrenDefaultBrowserCallback)(void* context,
-                                           const WrenDefaultBrowserState* state,
-                                           WrenResult result);
+typedef void (*WrenDefaultBrowserCallback)(
+    void* context,
+    WrenResult result,
+    const WrenDefaultBrowserState* state);
 
 // Asks the system whether the app is the default browser, off the main thread,
 // and gives the answer to `callback` from the event loop. The call returns at
 // once. `callback` is required. It is not called before on_ready, or once the
 // app quits.
 //
-// From the first call, or the first Wren_SetAsDefaultBrowser, Wren asks again
+// From the first call, or the first Wren_SetDefaultBrowser, Wren asks again
 // each time the app becomes active, and reports WREN_CHANGE_DEFAULT_BROWSER
 // whenever an answer differs from the one before. Someone who changes the
 // default browser in System Settings, or in Windows' Settings, leaves the app
@@ -220,8 +222,8 @@ WREN_API void Wren_GetDefaultBrowserState(WrenDefaultBrowserCallback callback,
 // `callback` gets WREN_ERROR_NOT_ALLOWED where the DefaultBrowserSettingEnabled
 // policy is off, or for a call made inside a callback that runs inside
 // Chromium's call.
-WREN_API void Wren_SetAsDefaultBrowser(WrenDefaultBrowserCallback callback,
-                                       void* context);
+WREN_API void Wren_SetDefaultBrowser(WrenDefaultBrowserCallback callback,
+                                     void* context);
 
 // --- Requests to open URLs --------------------------------------------------
 //

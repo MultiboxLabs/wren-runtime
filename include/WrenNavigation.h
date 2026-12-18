@@ -157,10 +157,10 @@ struct WrenOpenTabAnswer {
   // normal Browser of the tab's Profile that is not closing. NULL to begin
   // with.
   WrenBrowser* browser;
-  // WREN_OPEN_TAB_IN_BROWSER: the tab's index in the browser, or -1 where
-  // Chromium would put it. Clamped to the Browser's tabs, and kept after the
-  // pinned tabs. -1 to begin with.
-  int index;
+  // WREN_OPEN_TAB_IN_BROWSER: the tab's index in the browser, or
+  // WREN_INDEX_END where Chromium would put it. Clamped to the Browser's tabs,
+  // and kept after the pinned tabs. WREN_INDEX_END to begin with.
+  size_t index;
   // WREN_OPEN_TAB_IN_BROWSER: the tab becomes the browser's active tab.
   // WREN_OPEN_TAB_IN_NEW_BROWSER and _IN_NEW_POPUP: the new window is shown
   // active, or else behind the app's key window. Wren never brings an

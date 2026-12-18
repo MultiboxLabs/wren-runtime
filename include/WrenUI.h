@@ -138,7 +138,7 @@ typedef enum WrenPopoverKind {
   WREN_POPOVER_DOWNLOADS = 12,
   // Chrome's QR code for an address, from the page menu's Create QR Code for
   // this Page or for this Image. See url. The app that draws its own can show
-  // Chromium's picture of the code with Wren_CopyQRCodePNG.
+  // Chromium's picture of the code with Wren_RenderQRCodePNG.
   //
   // Chrome's bubble shows the address in a field the person can edit, which
   // draws the code again, with Copy and Download buttons. While it is open,
@@ -210,12 +210,12 @@ WREN_API WrenResult Wren_ClosePopover(WrenPopoverID popover);
 // long for a QR code, a size or scale out of range, or a NULL `png_size`.
 // Chrome's bubble says so as "Can't create QR code for URLs longer than 2000
 // characters", but the limit is the code's: about 2,300 bytes of UTF-8.
-WREN_API WrenResult Wren_CopyQRCodePNG(const char* text,
-                                       int points,
-                                       double scale,
-                                       uint8_t* buffer,
-                                       size_t size,
-                                       size_t* png_size);
+WREN_API WrenResult Wren_RenderQRCodePNG(const char* text,
+                                         int points,
+                                         double scale,
+                                         uint8_t* buffer,
+                                         size_t size,
+                                         size_t* png_size);
 
 // --- State ------------------------------------------------------------------
 //
@@ -265,8 +265,11 @@ typedef struct WrenSiteState {
   // True if the user let a certificate error or an http warning through for
   // this site. WREN_SITE_REVOKE_DECISIONS takes that back.
   bool can_revoke_decisions;
-  // True if a change made here applies only once the page reloads. Chrome
-  // offers to reload as its page info closes. WREN_SITE_RELOAD reloads.
+  // True if a change made here applies only once the page reloads.
+  // WREN_SITE_RELOAD reloads. Chrome offers to reload as its page info
+  // closes, and so does Wren when the app closes its own page info request
+  // (Wren_ClosePopover): the tab gets Chrome's WREN_INFOBAR_KIND_PAGE_INFO
+  // infobar (WrenInfoBars.h), and this goes back to false.
   bool reload_needed;
   // How many sites this one let use cookies. -1 until Chromium knows.
   int cookie_sites;
@@ -276,18 +279,6 @@ typedef struct WrenSiteState {
   bool third_party_cookies_shown;
   bool third_party_cookies_blocked;
 } WrenSiteState;
-
-// Reads the site state of the Browser's active tab. Returns
-// WREN_ERROR_NAVIGATION_UNAVAILABLE before the tab has shown a page.
-WREN_API WrenResult Wren_GetSiteState(WrenBrowser* browser,
-                                      WrenSiteState* state);
-// Copies the origin of the page the state is about, in UTF-8, such as
-// "https://example.com:8443" or "chrome://settings". Copies "" for a page
-// with no origin of its own, such as a file or a data: URL. Returns the length
-// needed, including the NUL.
-WREN_API size_t Wren_CopySiteOrigin(WrenBrowser* browser,
-                                    char* buffer,
-                                    size_t size);
 
 typedef enum WrenPermissionSetting {
   // The site has no setting, so the default applies.
@@ -299,6 +290,9 @@ typedef enum WrenPermissionSetting {
 } WrenPermissionSetting;
 
 typedef struct WrenSitePermission {
+  // Chromium's name for the permission, such as "geolocation", "notifications"
+  // or "popups". It is the name Settings URLs and Wren_SetSitePermission take.
+  const char* id;
   WrenPermissionSetting setting;
   // What WREN_PERMISSION_DEFAULT means for it now: ASK, ALLOW or BLOCK.
   WrenPermissionSetting default_setting;
@@ -309,35 +303,6 @@ typedef struct WrenSitePermission {
   // True if the page is using it now.
   bool in_use;
 } WrenSitePermission;
-
-// The permissions and settings Chrome's page info lists for the site, in its
-// order. They are those set for the site, those in use, and those changed
-// here.
-WREN_API size_t Wren_GetSitePermissionCount(WrenBrowser* browser);
-WREN_API WrenResult Wren_GetSitePermission(WrenBrowser* browser,
-                                           size_t index,
-                                           WrenSitePermission* permission);
-// Copies Chromium's name for a listed permission, such as "geolocation",
-// "notifications" or "popups". It is the name Settings URLs use, and the one
-// Wren_SetSitePermission takes.
-WREN_API size_t Wren_CopySitePermissionID(WrenBrowser* browser,
-                                          size_t index,
-                                          char* buffer,
-                                          size_t size);
-// Sets a permission or setting for the site, by Chromium's name, whether it
-// is listed or not, as Chrome's page info does.
-//
-// Returns WREN_ERROR_INVALID_ARGUMENT for a name page info does not offer, or
-// a setting the permission cannot have. Returns WREN_ERROR_NOT_ALLOWED for a
-// managed permission.
-WREN_API WrenResult Wren_SetSitePermission(WrenBrowser* browser,
-                                           WrenPageToken page,
-                                           const char* permission,
-                                           WrenPermissionSetting setting);
-
-// The number of devices the site may use, in Chrome's order. Devices are USB,
-// HID, serial and Bluetooth.
-WREN_API size_t Wren_GetSiteDeviceCount(WrenBrowser* browser);
 
 typedef enum WrenSiteDeviceKind {
   WREN_SITE_DEVICE_USB = 0,
@@ -350,16 +315,41 @@ typedef struct WrenSiteDevice {
   WrenSiteDeviceKind kind;
   // True if the administrator's policy allows it. It cannot be forgotten.
   bool managed;
+  // The device's name, as the device or its system reports it.
+  const char* name;
 } WrenSiteDevice;
 
-WREN_API WrenResult Wren_GetSiteDevice(WrenBrowser* browser,
-                                       size_t index,
-                                       WrenSiteDevice* device);
-// Copies the device's name, as the device or its system reports it.
-WREN_API size_t Wren_CopySiteDeviceName(WrenBrowser* browser,
-                                        size_t index,
-                                        char* buffer,
-                                        size_t size);
+typedef struct WrenSite {
+  WrenSiteState state;
+  // The origin of the page the state is about, in UTF-8, such as
+  // "https://example.com:8443" or "chrome://settings", or "" for a page with
+  // no origin of its own (such as a file or data: URL).
+  const char* origin;
+  // The permissions and settings Chrome's page info lists for the site, in its
+  // order.
+  const WrenSitePermission* permissions;
+  size_t permission_count;
+  // The devices the site may use, in Chrome's order.
+  const WrenSiteDevice* devices;
+  size_t device_count;
+} WrenSite;
+
+// Reads the site state, origin, permissions and devices of the Browser's
+// active tab into an owned copy, freed with Wren_Free. Returns
+// WREN_ERROR_NAVIGATION_UNAVAILABLE before the tab has shown a page.
+WREN_API WrenResult Wren_CopySite(WrenBrowser* browser, WrenSite** site);
+
+// Sets a permission or setting for the site, by Chromium's name, whether it
+// is listed or not, as Chrome's page info does.
+//
+// Returns WREN_ERROR_INVALID_ARGUMENT for a name page info does not offer, or
+// a setting the permission cannot have. Returns WREN_ERROR_NOT_ALLOWED for a
+// managed permission.
+WREN_API WrenResult Wren_SetSitePermission(WrenBrowser* browser,
+                                           WrenPageToken page,
+                                           const char* permission,
+                                           WrenPermissionSetting setting);
+
 // Takes back the site's access to the device. Returns WREN_ERROR_NOT_ALLOWED
 // for a managed device.
 WREN_API WrenResult Wren_ForgetSiteDevice(WrenBrowser* browser,
@@ -389,9 +379,19 @@ typedef enum WrenSiteAction {
 // Also returns it for a WREN_SITE_INTERNAL page, such as a browser page, the
 // app's own, a file, DevTools or an extension's page. As in Chrome, such a
 // page has only its summary and no permissions.
-WREN_API WrenResult Wren_SiteAction(WrenBrowser* browser,
-                                    WrenPageToken page,
-                                    WrenSiteAction action);
+// Opens Chromium's page info for the tab, below the Browser's "location"
+// anchor, as Chrome's site icon does. Page info shows the connection, and the
+// site's permissions and data.
+//
+// The tab must be its Browser's active tab. If not, the call returns
+// WREN_ERROR_NOT_ALLOWED. Before the tab has shown a page it returns
+// WREN_ERROR_NAVIGATION_UNAVAILABLE. Wren asks on_popover first, as
+// WREN_POPOVER_PAGE_INFO.
+WREN_API WrenResult Wren_ShowPageInfo(WrenTabID tab);
+
+WREN_API WrenResult Wren_RunSiteAction(WrenBrowser* browser,
+                                       WrenPageToken page,
+                                       WrenSiteAction action);
 
 // --- Extensions state (the extensions menu) ---------------------------------
 //
@@ -413,7 +413,7 @@ WREN_API WrenResult Wren_SiteAction(WrenBrowser* browser,
 // What each extension may do, and the actions on it, are here, whichever
 // design the app draws. Each design's controls are in WrenUnstableUI.h.
 // Extensions are named by their IDs, as extension actions are
-// (Wren_CopyExtensionActionID).
+// (Wren_CopyExtensionActions).
 
 typedef enum WrenExtensionsSiteSetting {
   // Each extension's own access applies. The redesign's switch is on.
@@ -421,28 +421,6 @@ typedef enum WrenExtensionsSiteSetting {
   // No extension may run on the site.
   WREN_EXTENSIONS_BLOCK_ALL = 1,
 } WrenExtensionsSiteSetting;
-
-typedef struct WrenExtensionsSite {
-  WrenPageToken page;
-  WrenExtensionsSiteSetting setting;
-  // True if the user can change the setting. It is false when the setting is
-  // managed, or the site is restricted.
-  bool can_change;
-  // True if a change applies only once the page reloads. See
-  // Wren_ReloadForExtensions.
-  bool reload_needed;
-} WrenExtensionsSite;
-
-// Returns WREN_ERROR_NAVIGATION_UNAVAILABLE before the active tab has shown a
-// page.
-WREN_API WrenResult Wren_GetExtensionsSite(WrenBrowser* browser,
-                                           WrenExtensionsSite* site);
-
-// Sets whether extensions may run on the site.
-WREN_API WrenResult
-Wren_SetExtensionsSiteSetting(WrenBrowser* browser,
-                              WrenPageToken page,
-                              WrenExtensionsSiteSetting setting);
 
 // What an extension may do on the site, as Chromium's first menu groups it.
 typedef enum WrenSiteInteraction {
@@ -466,6 +444,7 @@ typedef enum WrenSiteAccess {
 
 // What an extension may do on the active tab's site.
 typedef struct WrenExtensionOnSite {
+  const char* id;
   WrenSiteInteraction interaction;
   // Whether its access to this site can be granted or taken back now
   // (Wren_SetExtensionSiteAllowed), and whether it is granted.
@@ -484,10 +463,35 @@ typedef struct WrenExtensionOnSite {
   bool enterprise;
 } WrenExtensionOnSite;
 
-// Returns WREN_ERROR_INVALID_ARGUMENT for an extension with no action here.
-WREN_API WrenResult Wren_GetExtensionOnSite(WrenBrowser* browser,
-                                            const char* extension_id,
-                                            WrenExtensionOnSite* extension);
+typedef struct WrenExtensionsSite {
+  WrenPageToken page;
+  WrenExtensionsSiteSetting setting;
+  // True if the user can change the setting. It is false when the setting is
+  // managed, or the site is restricted.
+  bool can_change;
+  // True if a change applies only once the page reloads. See
+  // Wren_ReloadForExtensions.
+  bool reload_needed;
+  // Every extension action's access on the active tab's site.
+  const WrenExtensionOnSite* extensions;
+  size_t extension_count;
+  // The IDs of extensions asking for access to the site, in Chrome's order.
+  const char* const* requests;
+  size_t request_count;
+} WrenExtensionsSite;
+
+// Reads the extensions-on-site state, per-extension access, and access
+// requests for the active tab into an owned copy, freed with Wren_Free.
+// Returns WREN_ERROR_NAVIGATION_UNAVAILABLE before the active tab has shown a
+// page.
+WREN_API WrenResult Wren_CopyExtensionsSite(WrenBrowser* browser,
+                                            WrenExtensionsSite** site);
+
+// Sets whether extensions may run on the site.
+WREN_API WrenResult
+Wren_SetExtensionsSiteSetting(WrenBrowser* browser,
+                              WrenPageToken page,
+                              WrenExtensionsSiteSetting setting);
 
 // Sets the extension's access, as the redesign's choice does. Returns
 // WREN_ERROR_NOT_ALLOWED when that access cannot be chosen.
@@ -502,13 +506,6 @@ WREN_API WrenResult Wren_SetExtensionSiteAllowed(WrenBrowser* browser,
                                                  const char* extension_id,
                                                  bool allowed);
 
-// The extensions asking for access to the site, in Chrome's order: their
-// number, and the ID of each.
-WREN_API size_t Wren_GetExtensionRequestCount(WrenBrowser* browser);
-WREN_API size_t Wren_CopyExtensionRequestID(WrenBrowser* browser,
-                                            size_t index,
-                                            char* buffer,
-                                            size_t size);
 // Answers an extension's request. With `allow`, the extension gets access to
 // the site. Without it, the request is dismissed.
 WREN_API WrenResult Wren_AnswerExtensionRequest(WrenBrowser* browser,
@@ -529,21 +526,18 @@ typedef enum WrenExtensionsButton {
   WREN_EXTENSIONS_BUTTON_ALL_BLOCKED = 2,
 } WrenExtensionsButton;
 
-typedef struct WrenExtensionsButtonState {
+typedef struct WrenExtensionsButtonInfo {
   WrenExtensionsButton button;
-  // How many extensions Chrome's request-access button, next to it, lists. 0
-  // hides that button.
+  // The IDs of extensions Chrome's request-access button lists. Empty hides
+  // that button.
+  const char* const* requesting_ids;
   size_t requesting_count;
-} WrenExtensionsButtonState;
+} WrenExtensionsButtonInfo;
 
-WREN_API WrenResult
-Wren_GetExtensionsButtonState(WrenBrowser* browser,
-                              WrenExtensionsButtonState* state);
-// Copies the ID of an extension the request-access button lists.
-WREN_API size_t Wren_CopyRequestingExtensionID(WrenBrowser* browser,
-                                               size_t index,
-                                               char* buffer,
-                                               size_t size);
+// Reads the extensions button state and requesting extension IDs into an owned
+// copy, freed with Wren_Free.
+WREN_API WrenResult Wren_CopyExtensionsButton(WrenBrowser* browser,
+                                              WrenExtensionsButtonInfo** state);
 // Does what a click on Chrome's request-access button does. Every extension
 // it lists gets access to the site.
 WREN_API WrenResult Wren_GrantRequestedSiteAccess(WrenBrowser* browser,
@@ -551,7 +545,7 @@ WREN_API WrenResult Wren_GrantRequestedSiteAccess(WrenBrowser* browser,
 
 // --- Zoom state -------------------------------------------------------------
 
-typedef struct WrenZoomState {
+typedef struct WrenZoom {
   WrenPageToken page;
   // The zoom level, as Chrome shows it. 100 is the default size.
   int percent;
@@ -561,30 +555,27 @@ typedef struct WrenZoomState {
   // enables its buttons.
   bool can_zoom_in;
   bool can_zoom_out;
-} WrenZoomState;
+  // The ID of the extension that set the level last, through
+  // chrome.tabs.setZoom, or "" if the user set it.
+  const char* extension_id;
+} WrenZoom;
 
-// Reads the zoom of the Browser's active tab. Returns
+// Reads the zoom state and controlling extension ID of the Browser's active
+// tab into an owned copy, freed with Wren_Free. Returns
 // WREN_ERROR_NAVIGATION_UNAVAILABLE with no tab.
-WREN_API WrenResult Wren_GetZoomState(WrenBrowser* browser,
-                                      WrenZoomState* state);
-// Copies the ID of the extension that set the level last, through
-// chrome.tabs.setZoom, which Chrome's zoom bubble names. Copies "" if the
-// user set it.
-WREN_API size_t Wren_CopyZoomExtensionID(WrenBrowser* browser,
-                                         char* buffer,
-                                         size_t size);
+WREN_API WrenResult Wren_CopyZoom(WrenBrowser* browser, WrenZoom** zoom);
 
-typedef enum WrenZoom {
+typedef enum WrenZoomStep {
   WREN_ZOOM_IN = 0,
   WREN_ZOOM_OUT = 1,
   WREN_ZOOM_RESET = 2,
-} WrenZoom;
+} WrenZoomStep;
 
 // Zooms as the buttons of Chrome's zoom bubble do, and as Cmd-+, Cmd-- and
 // Cmd-0 do.
 WREN_API WrenResult Wren_Zoom(WrenBrowser* browser,
                               WrenPageToken page,
-                              WrenZoom zoom);
+                              WrenZoomStep zoom);
 
 // --- Find state -------------------------------------------------------------
 //
@@ -597,7 +588,7 @@ WREN_API WrenResult Wren_Zoom(WrenBrowser* browser,
 // WREN_CHANGE_FIND reports each change. On Windows each tab has its own find
 // text, as in Chrome there.
 
-typedef struct WrenFindState {
+typedef struct WrenFindInfo {
   WrenPageToken page;
   // True if a find is open in the tab, and its bar shows.
   bool open;
@@ -609,16 +600,14 @@ typedef struct WrenFindState {
   // True while Chromium is still counting, so the numbers may change. Chrome
   // announces only a finished count.
   bool counting;
-} WrenFindState;
+  // The text the bar shows, or "" before a find has opened.
+  const char* text;
+} WrenFindInfo;
 
-// Reads the find of the Browser's active tab. Returns
-// WREN_ERROR_NAVIGATION_UNAVAILABLE with no tab.
-WREN_API WrenResult Wren_GetFindState(WrenBrowser* browser,
-                                      WrenFindState* state);
-// Copies the text the bar shows. "" before a find has opened.
-WREN_API size_t Wren_CopyFindString(WrenBrowser* browser,
-                                    char* buffer,
-                                    size_t size);
+// Reads the find state and text of the Browser's active tab into an owned
+// copy, freed with Wren_Free. Returns WREN_ERROR_NAVIGATION_UNAVAILABLE with
+// no tab.
+WREN_API WrenResult Wren_CopyFind(WrenBrowser* browser, WrenFindInfo** find);
 
 typedef enum WrenFind {
   // Opens a find, as Chrome's Find… (Cmd-F) does. The bar shows the page's
@@ -650,9 +639,9 @@ WREN_API WrenResult Wren_Find(WrenBrowser* browser,
 // the matches, the first match after the current one becomes current, and
 // Wren writes the find pasteboard. "" clears the matches. Returns
 // WREN_ERROR_NOT_ALLOWED with no find open.
-WREN_API WrenResult Wren_SetFindString(WrenBrowser* browser,
-                                       WrenPageToken page,
-                                       const char* string);
+WREN_API WrenResult Wren_SetFindText(WrenBrowser* browser,
+                                     WrenPageToken page,
+                                     const char* string);
 
 // --- Bookmark state ---------------------------------------------------------
 //
@@ -660,57 +649,44 @@ WREN_API WrenResult Wren_SetFindString(WrenBrowser* browser,
 // it. The star's click (Wren_ClickPageAction) bookmarks the page. Each call
 // applies its change at once, not when a popover closes.
 //
-// Folders are named by Chromium's IDs for them, which stay the same while the
-// folder exists. The list of folders that Chrome's bubble shows is in
-// WrenUnstableUI.h. For all of a Profile's bookmarks, see WrenBookmarks.h.
-
-typedef int64_t WrenBookmarkFolderID;
-
-typedef struct WrenBookmark {
-  WrenPageToken page;
-  // True if the user has bookmarked the page.
-  bool bookmarked;
-  // The folder holding the bookmark. 0 when the page is not bookmarked.
-  WrenBookmarkFolderID folder;
-} WrenBookmark;
-
-// Returns WREN_ERROR_NAVIGATION_UNAVAILABLE before the active tab has shown a
-// page.
-WREN_API WrenResult Wren_GetBookmark(WrenBrowser* browser,
-                                     WrenBookmark* bookmark);
-// Copies the bookmark's title. "" when the page is not bookmarked.
-WREN_API size_t Wren_CopyBookmarkTitle(WrenBrowser* browser,
-                                       char* buffer,
-                                       size_t size);
-
-// The number of folders Chrome suggests for the bookmark, in its order. They
-// are the folders used most recently and the main ones, with the user's
-// Google Account's first. 0 when the page is not bookmarked.
-WREN_API size_t Wren_GetBookmarkFolderSuggestionCount(WrenBrowser* browser);
-// The suggested folder at `index`. 0 past the end.
-WREN_API WrenBookmarkFolderID
-Wren_GetBookmarkFolderSuggestion(WrenBrowser* browser, size_t index);
+// Folders are named by Chromium's IDs for them (WrenBookmarkID), which stay
+// the same while the folder exists. The list of folders that Chrome's bubble
+// shows is in WrenUnstableUI.h. For all of a Profile's bookmarks, see
+// WrenBookmarks.h.
 
 typedef struct WrenBookmarkFolder {
-  // The folder holding this one. 0 for a folder at the top.
-  WrenBookmarkFolderID parent;
+  WrenBookmarkID id;
+  // The folder holding this one. WREN_NO_BOOKMARK for a folder at the top.
+  WrenBookmarkID parent;
   // True if it is kept in the user's Google Account, not on this device.
   bool account;
   // True for one of Chromium's own folders, such as the bookmarks bar and
   // Other bookmarks. They cannot be renamed or removed.
   bool permanent;
+  // The folder's title, in UTF-8.
+  const char* title;
 } WrenBookmarkFolder;
 
-// Reads any folder of the Browser's Profile. Returns
-// WREN_ERROR_INVALID_ARGUMENT for an ID that is not a folder.
-WREN_API WrenResult Wren_GetBookmarkFolder(WrenBrowser* browser,
-                                           WrenBookmarkFolderID folder,
-                                           WrenBookmarkFolder* info);
-// Copies the folder's title.
-WREN_API size_t Wren_CopyBookmarkFolderTitle(WrenBrowser* browser,
-                                             WrenBookmarkFolderID folder,
-                                             char* buffer,
-                                             size_t size);
+typedef struct WrenPageBookmark {
+  WrenPageToken page;
+  // True if the user has bookmarked the page.
+  bool bookmarked;
+  // The folder holding the bookmark. WREN_NO_BOOKMARK when the page is not
+  // bookmarked.
+  WrenBookmarkID folder;
+  // The bookmark's title, or "" when the page is not bookmarked.
+  const char* title;
+  // The folders Chrome suggests for the bookmark, in Chrome's order. Empty
+  // when the page is not bookmarked.
+  const WrenBookmarkFolder* suggested_folders;
+  size_t suggested_folder_count;
+} WrenPageBookmark;
+
+// Reads the active tab's bookmark state, title and suggested folders into an
+// owned copy, freed with Wren_Free. Returns WREN_ERROR_NAVIGATION_UNAVAILABLE
+// before the active tab has shown a page.
+WREN_API WrenResult Wren_CopyPageBookmark(WrenBrowser* browser,
+                                          WrenPageBookmark** bookmark);
 
 // Each call below needs the page to be bookmarked. If it is not, the call
 // returns WREN_ERROR_NOT_ALLOWED.
@@ -718,18 +694,19 @@ WREN_API size_t Wren_CopyBookmarkFolderTitle(WrenBrowser* browser,
 // Moves the bookmark to the end of a folder, as Chrome's bubble does. Returns
 // WREN_ERROR_INVALID_ARGUMENT for an ID that is not a folder, or a folder the
 // user cannot add to, such as a managed folder.
-WREN_API WrenResult Wren_MoveBookmark(WrenBrowser* browser,
-                                      WrenPageToken page,
-                                      WrenBookmarkFolderID folder);
-// Renames the bookmark.
-WREN_API WrenResult Wren_SetBookmarkTitle(WrenBrowser* browser,
+WREN_API WrenResult Wren_MovePageBookmark(WrenBrowser* browser,
                                           WrenPageToken page,
-                                          const char* title);
+                                          WrenBookmarkID folder);
+// Renames the bookmark.
+WREN_API WrenResult Wren_SetPageBookmarkTitle(WrenBrowser* browser,
+                                              WrenPageToken page,
+                                              const char* title);
 // Removes the bookmark.
-WREN_API WrenResult Wren_RemoveBookmark(WrenBrowser* browser,
-                                        WrenPageToken page);
+WREN_API WrenResult Wren_RemovePageBookmark(WrenBrowser* browser,
+                                            WrenPageToken page);
 // Opens Chromium's bookmark editor, a dialog, as Chrome's Edit… button does.
-WREN_API WrenResult Wren_EditBookmark(WrenBrowser* browser, WrenPageToken page);
+WREN_API WrenResult Wren_EditPageBookmark(WrenBrowser* browser,
+                                          WrenPageToken page);
 
 // --- Content setting state --------------------------------------------------
 //
@@ -750,11 +727,12 @@ typedef enum WrenContentSettingValue {
   WREN_CONTENT_SETTING_VALUE_IGNORE = 2,
 } WrenContentSettingValue;
 
-typedef struct WrenContentSettingState {
+typedef struct WrenContentSettingInfo {
   WrenPageToken page;
-  // The number of things blocked or used, such as each blocked popup. See
-  // Wren_CopyContentSettingItemURL.
-  size_t item_count;
+  // The URL of each thing blocked or used, such as each blocked popup or
+  // redirect, or "" for items that are not pages.
+  const char* const* item_urls;
+  size_t item_url_count;
   // Whether the bubble offers a value for the site, its value now, and which
   // values it offers (Wren_SetContentSettingValue).
   bool has_value;
@@ -764,18 +742,13 @@ typedef struct WrenContentSettingState {
   bool can_ignore;
   // True if policy or an extension set it. The user cannot change it.
   bool managed;
-} WrenContentSettingState;
+} WrenContentSettingInfo;
 
-WREN_API WrenResult Wren_GetContentSettingState(WrenBrowser* browser,
-                                                WrenContentSetting setting,
-                                                WrenContentSettingState* state);
-// Copies an item's URL, for an item that is a page, such as a blocked popup or
-// redirect. Copies "" for other items.
-WREN_API size_t Wren_CopyContentSettingItemURL(WrenBrowser* browser,
-                                               WrenContentSetting setting,
-                                               size_t index,
-                                               char* buffer,
-                                               size_t size);
+// Reads the content setting bubble's state and item URLs into an owned copy,
+// freed with Wren_Free.
+WREN_API WrenResult Wren_CopyContentSetting(WrenBrowser* browser,
+                                            WrenContentSetting setting,
+                                            WrenContentSettingInfo** content);
 // Sets the site's value and applies it at once, as choosing it in Chrome's
 // bubble and pressing Done does. Returns WREN_ERROR_NOT_ALLOWED for a managed
 // setting, and WREN_ERROR_INVALID_ARGUMENT for a value not offered.

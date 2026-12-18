@@ -54,8 +54,9 @@
 //
 // Platforms:
 //
-// Wren runs on macOS on arm64 and on Windows on x64, with the same calls. The
-// headers use macOS's words where the two differ. On Windows they mean these:
+// Wren runs on macOS on arm64 and x86_64 and on Windows on x64, with the same
+// calls. The headers use macOS's words where the two differ. On Windows they
+// mean these:
 //
 // - A view, an NSView on macOS, is a window handle, an HWND. The app places a
 //   view of Wren's by making it a child window of its own window, with
@@ -99,12 +100,12 @@ extern "C" {
 // WrenUnstableUI.h has its own version, WREN_UNSTABLE_UI_VERSION. Set
 // WrenStartup.api_version to this. Wren_Main refuses any other version. The
 // Compatibility guide has the details.
-#define WREN_API_VERSION 102
+#define WREN_API_VERSION 108
 
 typedef struct WrenProfile WrenProfile;
 typedef struct WrenBrowser WrenBrowser;
 
-// A Profile's kind (Wren_GetProfileKind, WrenBrowser.h).
+// A Profile's kind (Wren_GetProfileKind, WrenProfile.h).
 typedef enum WrenProfileKind {
   // Stored in user_data_dir, and listed.
   WREN_PROFILE_PERSISTENT = 0,
@@ -121,6 +122,9 @@ typedef struct WrenWebView WrenWebView;
 
 typedef int32_t WrenTabID;
 #define WREN_NO_TAB 0
+// Sentinel index meaning "at the end", or Chromium's own placement
+// (WrenTabOptions.index, WrenOpenTabAnswer.index).
+#define WREN_INDEX_END SIZE_MAX
 // One on_navigation or on_open_tab request (WrenNavigation.h). Unique for
 // the life of the process, and never reused. WREN_NO_NAVIGATION means none.
 typedef uint64_t WrenNavigationID;
@@ -145,6 +149,14 @@ typedef struct WrenSplitID {
   uint64_t high;
   uint64_t low;
 } WrenSplitID;
+
+// How two tabs of a split are arranged (WrenSplitTabs.h, WrenTabs.h).
+typedef enum WrenSplitLayout {
+  // The first tab on the left, the second on the right.
+  WREN_SPLIT_SIDE_BY_SIDE = 0,
+  // The first tab above the second.
+  WREN_SPLIT_STACKED = 1,
+} WrenSplitLayout;
 
 // A group's or a split's ID as text, for a page or a file. The text is
 // Chromium's own form: 32 upper-case hexadecimal digits, `high` first. An ID of
@@ -208,11 +220,11 @@ typedef enum WrenResult {
 // Receives the result of a call that answers later, from the event loop.
 typedef void (*WrenResultCallback)(void* context, WrenResult result);
 // Receives a Browser a call made, from the event loop, as Wren_CreateBrowser
-// does (WrenBrowser.h). On success it receives one reference to the Browser.
-// On failure it receives NULL and the reason.
+// does (WrenBrowser.h). On success `browser` carries one reference. On failure
+// `browser` is NULL and `result` says why.
 typedef void (*WrenBrowserCallback)(void* context,
-                                    WrenBrowser* browser,
-                                    WrenResult result);
+                                    WrenResult result,
+                                    WrenBrowser* browser);
 
 // Why a page is gone, for a tab (WrenTabs.h) or a web view (WrenWebView.h).
 typedef enum WrenTabCrash {
@@ -286,6 +298,11 @@ typedef enum WrenContentSetting {
   WREN_CONTENT_SETTING_NOTIFICATIONS = 16,
 } WrenContentSetting;
 
+// A bookmark or folder (WrenBookmarks.h, WrenUI.h). WREN_NO_BOOKMARK means
+// none.
+typedef int64_t WrenBookmarkID;
+#define WREN_NO_BOOKMARK 0
+
 // A download (WrenDownloads.h). Unique for the life of the process, and never
 // reused. WREN_NO_DOWNLOAD means none.
 typedef uint64_t WrenDownloadID;
@@ -351,7 +368,7 @@ typedef enum WrenBrowserType {
 
 // The parts of a window Chrome gives a Browser. Bits of
 // Wren_GetWindowFeatures.
-typedef enum WrenWindowFeature {
+typedef enum WrenWindowFeatures {
   WREN_WINDOW_FEATURE_TITLE_BAR = 1u << 0,
   WREN_WINDOW_FEATURE_TAB_STRIP = 1u << 1,
   // Navigation buttons, extensions and the rest of Chrome's toolbar.
@@ -360,7 +377,7 @@ typedef enum WrenWindowFeature {
   WREN_WINDOW_FEATURE_LOCATION_BAR = 1u << 3,
 
   WREN_WINDOW_FEATURE_BOOKMARK_BAR = 1u << 4,
-} WrenWindowFeature;
+} WrenWindowFeatures;
 
 // --- Version ----------------------------------------------------------------
 
@@ -376,6 +393,13 @@ typedef struct WrenVersionInfo {
 
 // Fills `info` with static strings. May be called at any time.
 WREN_API void Wren_GetVersionInfo(WrenVersionInfo* info);
+
+// --- Owned copies -----------------------------------------------------------
+
+// Frees memory returned by a Wren_Copy* function that allocates a struct for
+// the caller, such as Wren_CopyTabs or Wren_CopyOmnibox. NULL is ignored. May
+// be called on any thread at any time, including after Wren_Main returns.
+WREN_API void Wren_Free(const void* memory);
 
 // --- Work from other threads -------------------------------------------------
 //
@@ -430,18 +454,24 @@ WREN_API WrenResult Wren_PostToMainThreadAfter(int64_t delay_ms,
 #include "WrenChanges.h"
 // The app's callbacks.
 #include "WrenAppDelegate.h"
-// Profiles, Browsers, full screen and side panels.
+// Profiles, avatars, colours, clearing data, passwords and autofill.
+#include "WrenProfile.h"
+// A Profile's browsing history.
+#include "WrenHistory.h"
+// Browsers, windows, full screen and side panels.
 #include "WrenBrowser.h"
 // A Profile's cookies and its cookie settings.
 #include "WrenCookies.h"
+// Two tabs side by side.
+#include "WrenSplitTabs.h"
 // Tabs, groups, a tab's view and DevTools.
 #include "WrenTabs.h"
 // A tab's navigation, and watching it.
 #include "WrenNavigation.h"
 // Pictures of a tab's page.
 #include "WrenCapture.h"
-// Two tabs side by side.
-#include "WrenSplitTabs.h"
+// Chromium's infobars as tab state.
+#include "WrenInfoBars.h"
 // Extensions' actions and the installed list.
 #include "WrenExtensions.h"
 // Anchors, page actions and content setting icons.

@@ -1,44 +1,58 @@
 # Getting started
 
-By the end of this page you'll have a Mac app that opens a window on a web page. The page runs in a real Chromium tab, so links, typing, context menus and permission prompts all work as they do in Chrome. In Swift it takes three files and four commands, and the same app in Rust is [further down](#the-same-app-in-rust). You won't compile Chromium at any point, because each Wren Runtime release comes with it already built.
+This guide walks you through creating an app that opens a window displaying `https://example.com` in a real Chromium tab, with working links, text input, context menus, and permission prompts. You do not need to compile Chromium; each Wren Runtime release includes a prebuilt one.
 
-## What you need
+The main walkthrough builds a macOS app in Swift. The equivalent Rust app is [below](#the-same-app-in-rust), and the same Rust app for Windows [after it](#the-rust-app-on-windows).
 
-- A Mac with Apple silicon. Windows has no release yet.
-- Xcode or the Command Line Tools.
-- Rust 1.85 or later, if you're writing the app in Rust.
-- The `wren` command. Install it once:
+## Prerequisites
+
+On macOS:
+
+- A Mac running macOS 13 or later, with Apple silicon or Intel. An Apple silicon Mac also builds apps for Intel Macs.
+- Xcode or the Xcode Command Line Tools.
+- Rust 1.85 or later if you are using the Rust SDK.
+- The `wren` CLI. Install it once:
 
   ```sh
   curl -fsSL https://wrenbrowser.com/runtime/cli/install.sh | sh
   ```
 
-  [The `wren` command](wren-cli.md#installing-wren) has the details, including how to install another release or into another folder.
+On Windows:
 
-## 1. Describe the app
+- Windows 10 or later on x64.
+- Rust 1.85 or later with the MSVC toolchain (rustup's default on Windows), which needs Visual Studio's C++ build tools.
+- The `wren` CLI. Install it once, in PowerShell:
 
-Make a folder for the project, and put a `wren-app.json` in it. It gives your app's name and bundle ID, and the Wren Runtime release it's built with:
+  ```powershell
+  irm https://wrenbrowser.com/runtime/cli/install.ps1 | iex
+  ```
+
+See [The `wren` CLI](wren-cli.md#installing-wren) for version pinning and custom install directories.
+
+## 1. Create `wren-app.json` and install the runtime
+
+Create a new project directory and add `wren-app.json`. This manifest defines your app's name, bundle identifier, and Wren Runtime version:
 
 ```json
 {
   "name": "MyBrowser",
   "displayName": "My Browser",
   "bundleId": "com.example.mybrowser",
-  "wren": "0.7.0"
+  "wren": "0.8.0"
 }
 ```
 
-Then fetch that release:
+Download and link the runtime into the project:
 
 ```sh
 wren install
 ```
 
-The first time, `wren install` downloads the release. After that, every project on this Mac that names it shares one copy. The project gets a link to it at `.wren/runtime`, and your build files point there, so the project builds the same way on any Mac. The `.wren` folder keeps itself out of git.
+`wren install` downloads this machine's package of the release once into a shared local cache, verifies its checksum, and links `.wren/runtime` in your project to it (with `.wren/.gitignore` so git ignores it).
 
-## 2. Add the Swift SDK
+## 2. Add the Swift SDK (`Package.swift`)
 
-Put this in `Package.swift`. It depends on the Swift SDK that came with the release:
+Create `Package.swift` pointing to the Swift package inside `.wren/runtime`:
 
 ```swift
 // swift-tools-version: 5.9
@@ -57,9 +71,7 @@ let package = Package(
 )
 ```
 
-## 3. Write the program
-
-Put this in `Sources/MyBrowser/main.swift`:
+## 3. Write the app (`Sources/MyBrowser/main.swift`)
 
 ```swift
 import AppKit
@@ -69,7 +81,7 @@ var profile: Profile?
 var browser: Browser?
 var window: NSWindow?
 
-// Closing the window asks the Browser to close; the app quits once it has.
+// Closing the window asks the Browser to close; the app quits once it finishes.
 final class WindowDelegate: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         browser?.close { _ in }
@@ -78,7 +90,7 @@ final class WindowDelegate: NSObject, NSWindowDelegate {
 }
 let windowDelegate = WindowDelegate()
 
-// Puts the active tab's view in the window, in place of the one before.
+// Displays the active tab's view inside the window.
 func showActiveTab() {
     guard let content = window?.contentView, let view = browser?.activeTab?.view else { return }
     if view.superview === content { return }
@@ -100,16 +112,17 @@ func show(_ created: Browser) {
     made.center()
     browser = created
     window = made
-    // Chromium's dialogs and prompts appear over this view.
+    // Attach the Browser so Chromium's dialogs and prompts appear over this window.
     created.attach(to: made.contentView)
     showActiveTab()
     made.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
 }
 
-// Required: Chromium opened a Browser of its own (a popup, DevTools). This
-// app shows one window, so it closes them, and undocked DevTools with them.
+// Required: Chromium can open its own Browsers (popups, undocked DevTools).
+// This single-window app closes them.
 var delegate = AppDelegate(browserOpened: { opened, _, _ in opened.close { _ in } })
+
 delegate.ready = {
     WrenApp.openProfile { result in
         guard case .success(let opened) = result else { return WrenApp.quit() }
@@ -120,16 +133,22 @@ delegate.ready = {
         }
     }
 }
+
 delegate.changed = { changes in
     for change in changes where change.browser == browser {
         switch change.kind {
-        case .tabs: showActiveTab()
+        case .tabs:
+            showActiveTab()
         case .tab where change.tabFields.contains(.title):
-            if change.tab == browser?.activeTab { window?.title = change.tab?.title ?? "" }
-        default: break
+            if change.tab == browser?.activeTab {
+                window?.title = change.tab?.title ?? ""
+            }
+        default:
+            break
         }
     }
 }
+
 delegate.browserClosed = { closed in
     if closed == browser { WrenApp.quit() }
 }
@@ -142,19 +161,16 @@ profile = nil
 exit(status == .normal ? 0 : Int32(status.rawValue))
 ```
 
-Here's what happens when it runs.
+### How it works
 
-`WrenApp.run` starts Chromium inside your app's process, and runs the event loop until the app quits. It takes the place of `NSApplicationMain`. `Startup` tells Chromium where to keep its data. With `.mock`, the key that encrypts cookies and saved passwords stays in memory, which is what you want while you develop. [Startup](startup.md) covers what a shipped app sets instead.
+1. `WrenApp.run` starts Chromium inside your process and runs the `NSApplication` event loop until quit. It replaces `NSApplicationMain` and SwiftUI's `@main App`.
+2. `Startup` configures the data directory and keychain. `.mock` keeps encryption keys in memory during development; a shipped app uses `.system` (see [Startup and configuration](startup-and-configuration.md)).
+3. `ready` runs once Chromium is initialized. The app opens the default Profile (history, cookies, extensions) and creates a Browser (a collection of tabs).
+4. `attach(to:)` tells Chromium which view hosts the Browser so native prompts, sheets, and bubbles appear in the right place. Each tab exposes an `NSView` that renders while attached to a visible window.
+5. `changed` notifies your app when tabs change or a title updates. You read the latest state from the Browser or tab.
+6. `browserOpened` handles Browsers that Chromium opens itself (such as `window.open` popups or undocked DevTools). This minimal app closes them; [Windows and tabs](windows-and-tabs.md#browsers-chromium-opens) shows how to give them windows.
 
-Once Chromium is running, it calls `ready`. The app opens a Profile there, which holds one person's history, cookies and extensions, and creates a Browser in it. A Browser is a set of tabs, which Chrome would show as one window.
-
-Wren Runtime doesn't give the Browser a window, so the program makes one. `attach` tells Chromium which view holds the Browser's tabs, so its dialogs and prompts appear over that view. Each tab has an ordinary `NSView`, and its page shows while the view is in a window.
-
-When something changes, Chromium calls `changed`. This app listens for two kinds of change: a new active tab, such as when a link opens in a new tab, and a new title.
-
-Chromium can also open Browsers of its own, for a popup or for DevTools in a window of its own. Every app handles `browserOpened`, and this one closes them, because it only shows one window. [Windows and tabs](windows-and-tabs.md#windows-chromium-opens) shows how to give them windows instead.
-
-## 4. Build and run
+## 4. Build, bundle, and run
 
 ```sh
 swift build -c release
@@ -163,17 +179,15 @@ wren bundle --incremental --executable .build/release/MyBrowser \
 open MyBrowser.app
 ```
 
-`swift build` makes an executable, but that executable can't start on its own. It loads Chromium from the app bundle around it, and `wren bundle` makes that bundle. The bundle holds Chromium, its helper apps under your app's name, and an ad hoc signature that this Mac accepts.
+A compiled executable cannot run on its own because it loads `Wren Framework.framework` and Chromium's helper apps from inside a `.app` bundle. `wren bundle` assembles and signs that bundle. With `--incremental`, subsequent builds only copy your updated executable and re-sign the outer app (taking under half a second).
 
-Run `wren bundle` after every build. With `--incremental`, it updates only the executable and the signature when nothing else changed, which takes under half a second. [While you develop](wren-cli.md#while-you-develop) has more.
-
-A window opens on example.com. ⌘Q quits, after Chrome's "Hold ⌘Q to Quit", because Wren Runtime gives your app a standard main menu until you set your own.
+Your app opens a window on `https://example.com`. Press ⌘Q (held briefly, because Chrome's Warn Before Quitting is enabled by default) to quit.
 
 ## The same app in Rust
 
-The Rust SDK is the crate `wren`, in the release's `wren-rust` folder. Its names are the Swift SDK's in Rust's case, such as `active_tab` for `activeTab`.
+The Rust SDK is the `wren` crate in `.wren/runtime/wren-rust`. Its API mirrors the Swift SDK using Rust snake_case naming.
 
-Use the same `wren-app.json`, and this `Cargo.toml`:
+Use the same `wren-app.json` and create `Cargo.toml`:
 
 ```toml
 [package]
@@ -188,7 +202,7 @@ objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
 ```
 
-Put this in `src/main.rs`:
+Create `src/main.rs`:
 
 ```rust
 use std::cell::RefCell;
@@ -203,17 +217,16 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use wren::{
     App, Browser, BrowserType, Change, ChangeKind, ExitStatus, Keychain, MainThread, NativeView,
-    Startup, TabFields,
+    Profile, Startup, TabFields,
 };
 
-// What the app holds, shared with the closures it hands Wren Runtime.
 #[derive(Default)]
 struct State {
+    profile: RefCell<Option<Profile>>,
     browser: RefCell<Option<Browser>>,
     window: RefCell<Option<Retained<NSWindow>>>,
 }
 
-// Puts the active tab's view in the window, in place of the one before.
 fn show_active_tab(window: &NSWindow, browser: &Browser) {
     let (Some(content), Some(tab)) = (window.contentView(), browser.active_tab()) else {
         return;
@@ -252,7 +265,6 @@ impl State {
         unsafe { window.setReleasedWhenClosed(false) };
         window.setTitle(&NSString::from_str("My Browser"));
         window.center();
-        // Chromium's dialogs and prompts appear over this view.
         let content = window.contentView().unwrap();
         browser.attach_to_view(unsafe {
             NativeView::from_raw(Retained::as_ptr(&content).cast_mut().cast())
@@ -271,7 +283,10 @@ impl App for MyBrowser {
     fn ready(&self, mt: MainThread) {
         let state = self.0.clone();
         mt.open_profile(None, move |result| {
-            let Ok(profile) = result else { return mt.quit() };
+            let Ok(profile) = result else {
+                return mt.quit();
+            };
+            *state.profile.borrow_mut() = Some(profile.clone());
             profile.create_browser("https://example.com", move |result| match result {
                 Ok(browser) => state.show(browser),
                 Err(_) => mt.quit(),
@@ -279,9 +294,6 @@ impl App for MyBrowser {
         });
     }
 
-    // Required: Chromium opened a Browser of its own (a popup, DevTools).
-    // This app shows one window, so it closes them, and undocked DevTools
-    // with them.
     fn browser_opened(&self, _: MainThread, opened: Browser, _: BrowserType, _: Option<Browser>) {
         opened.close(|_| {});
     }
@@ -292,7 +304,10 @@ impl App for MyBrowser {
         let (Some(browser), Some(window)) = (browser, window) else {
             return;
         };
-        for change in changes.iter().filter(|change| change.browser.as_ref() == Some(&browser)) {
+        for change in changes
+            .iter()
+            .filter(|change| change.browser.as_ref() == Some(&browser))
+        {
             match (change.kind, change.tab) {
                 (ChangeKind::Tabs, _) => show_active_tab(&window, &browser),
                 (ChangeKind::Tab, Some(tab))
@@ -320,97 +335,339 @@ fn main() {
     );
     let state = Rc::new(State::default());
     let status = wren::run(Startup::new(data, Keychain::Mock), MyBrowser(state.clone()));
-    // Drops the Browser and the window before the process ends.
     drop(state);
-    std::process::exit(if status == ExitStatus::Normal { 0 } else { status as i32 });
+    std::process::exit(if status == ExitStatus::Normal {
+        0
+    } else {
+        status as i32
+    });
 }
 ```
 
-The program follows the Swift one step by step. Where it differs, it's because Rust does.
+Key differences in Rust:
 
-- The callbacks are the methods of a type that implements `App`, which `wren::run` takes. They get `&self`, because one callback can run while another is still running. So the state lives in `RefCell`s, and each callback borrows it only briefly.
-- Each callback gets a `MainThread`, which the calls that don't belong to a Profile or a Browser need, such as `open_profile` and `quit`. It also keeps Wren Runtime's values on the main thread, where they belong.
-- A tab's view comes as a `NativeView`, which objc2 turns into an `NSView`.
-- Closing this window only hides it, and ⌘Q quits. To make closing the window close the Browser, as the Swift program does, give the window a delegate with objc2's `define_class!`.
+- Callbacks are methods on a type implementing `wren::App`, taking `&self`. Because some callbacks can fire re-entrantly, store mutable state in `RefCell` and keep borrows brief.
+- Every callback receives a `MainThread` token proving execution on Chromium's main thread. App-wide calls like `open_profile` and `quit` live on `MainThread`.
+- `tab.view()` returns a `NativeView`, which converts into an `NSView` via `objc2` (or an `HWND` on Windows).
+- In this minimal Rust example, clicking the window's close button hides the window without closing the Browser; press ⌘Q to quit, or attach an `NSWindowDelegate` using `objc2::define_class!` to call `browser.close(...)`.
 
-Build it with Cargo, and bundle it the same way:
+Build, bundle, and run:
 
 ```sh
 wren install
 cargo build --release
-wren bundle --executable target/release/my-browser \
+wren bundle --incremental --executable target/release/my-browser \
   --manifest wren-app.json --output MyBrowser.app
 open MyBrowser.app
 ```
 
-The crate finds Chromium through `.wren/runtime`. To build against another release, set `WREN_RELEASE_DIR` to its folder.
+By default the `wren` crate locates the runtime at `.wren/runtime`. Set `WREN_RELEASE_DIR` to override that path.
 
-## If it doesn't start
+## The Rust app on Windows
 
-- **The app quits at once.** Run its executable from a terminal to see why, as `MyBrowser.app/Contents/MacOS/MyBrowser`. If a `Startup` value is wrong, Wren Runtime prints which one.
-- **`WrenApp.run` returns `.apiMismatch`.** The app was built against one release and bundled with another. Build and bundle with the same one.
-- **It returns `.alreadyRunning`.** Another copy of the app is using the same data folder. Only one process at a time can use it.
-- **The window is empty where the page should be.** The tab's view isn't in the window, it or a view around it is hidden, or it has no size.
-- **DevTools or a popup flashes and disappears.** Each one is a Browser of its own, and the `browserOpened` above closes them all. [Windows and tabs](windows-and-tabs.md#windows-chromium-opens) shows how to give them windows.
+On Windows the app is a DLL rather than a program: Wren Runtime's executable, renamed and stamped for your app by `wren bundle`, loads it and calls its `WrenAppMain`, which `wren::app_main!` defines. The `App` code is the same as on macOS; only the window differs. A tab's view is a window handle (`HWND`), which the app makes a child window of its own with `SetParent` and sizes with `SetWindowPos`.
 
-## Tell your coding agent
+Use the same `wren-app.json`, and create `Cargo.toml`:
 
-Each release comes with an `AGENTS.md` for coding agents. It says what Wren Runtime is, where to look things up, and what agents most often get wrong. An agent won't find it by itself, because git ignores `.wren`, and so do search tools that follow `.gitignore`. Add this to your project's own `AGENTS.md` or `CLAUDE.md`:
+```toml
+[package]
+name = "my-browser"
+version = "0.1.0"
+edition = "2024"
+
+# Wren Runtime's executable loads the app as a DLL.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wren = { path = ".wren/runtime/wren-rust" }
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_HiDpi",
+  "Win32_UI_WindowsAndMessaging",
+]
+```
+
+A Rust DLL built with the defaults needs Microsoft's Visual C++ runtime (`vcruntime140.dll`), which not every Windows PC has. Link it into the DLL instead with `.cargo/config.toml`:
+
+```toml
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+```
+
+Create `src/lib.rs`:
+
+```rust
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, HWND_MESSAGE,
+    IsWindow, RegisterClassW, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetParent, SetWindowPos,
+    SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WM_CLOSE, WM_SIZE, WNDCLASSW, WS_CLIPCHILDREN,
+    WS_OVERLAPPEDWINDOW,
+};
+use windows::core::{HSTRING, w};
+use wren::{
+    App, Browser, BrowserType, Change, ChangeKind, ExitStatus, Keychain, MainThread, NativeView,
+    Profile, Startup, TabFields,
+};
+
+#[derive(Default)]
+struct State {
+    profile: RefCell<Option<Profile>>,
+    browser: RefCell<Option<Browser>>,
+    window: RefCell<Option<HWND>>,
+    // The active tab's view, a child window of `window`.
+    shown: RefCell<Option<HWND>>,
+}
+
+thread_local! {
+    // For the window procedure, which Windows calls on the main thread.
+    static STATE: Rc<State> = Rc::new(State::default());
+}
+
+fn fill_client(window: HWND, view: HWND) {
+    let mut client = RECT::default();
+    unsafe {
+        let _ = GetClientRect(window, &mut client);
+        let _ = SetWindowPos(
+            view,
+            None,
+            0,
+            0,
+            client.right,
+            client.bottom,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+impl State {
+    fn show_active_tab(&self) {
+        let (Some(window), Some(browser)) = (*self.window.borrow(), self.browser.borrow().clone())
+        else {
+            return;
+        };
+        let active = browser
+            .active_tab()
+            .and_then(|tab| tab.view().map(|view| (tab, HWND(view.as_ptr()))));
+        let old = self.shown.replace(active.map(|(_, view)| view));
+        if old == active.map(|(_, view)| view) {
+            return;
+        }
+        if let Some(old) = old {
+            // Out of sight: the tab is still the Browser's, unless it closed
+            // and took its view with it.
+            if unsafe { IsWindow(Some(old)) }.as_bool() {
+                let _ = unsafe { SetParent(old, Some(HWND_MESSAGE)) };
+            }
+        }
+        let Some((tab, view)) = active else { return };
+        unsafe {
+            let _ = SetParent(view, Some(window));
+            let _ = ShowWindow(view, SW_SHOW);
+        }
+        fill_client(window, view);
+        let _ = tab.focus();
+    }
+
+    fn show(&self, browser: Browser) {
+        let instance = unsafe { GetModuleHandleW(None) }.unwrap().into();
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(procedure),
+            hInstance: instance,
+            lpszClassName: w!("MyBrowserWindow"),
+            ..Default::default()
+        };
+        unsafe { RegisterClassW(&class) };
+        // 1100 by 760 points, as on macOS: pixels at the display's scale.
+        let scale = |points: i32| points * unsafe { GetDpiForSystem() } as i32 / 96;
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("MyBrowserWindow"),
+                w!("My Browser"),
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                scale(1100),
+                scale(760),
+                None,
+                None,
+                Some(instance),
+                None,
+            )
+        }
+        .unwrap();
+        browser.attach_to_view(unsafe { NativeView::from_raw(window.0) });
+        *self.browser.borrow_mut() = Some(browser);
+        *self.window.borrow_mut() = Some(window);
+        self.show_active_tab();
+        unsafe {
+            let _ = ShowWindow(window, SW_SHOW);
+        }
+    }
+}
+
+unsafe extern "system" fn procedure(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_SIZE => {
+            if let Some(view) = STATE.with(|state| *state.shown.borrow()) {
+                if unsafe { IsWindow(Some(view)) }.as_bool() {
+                    fill_client(window, view);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            // Closing the Browser quits the app (browser_closed).
+            if let Some(browser) = STATE.with(|state| state.browser.borrow().clone()) {
+                browser.close(|_| {});
+            }
+            LRESULT(0)
+        }
+        _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+    }
+}
+
+struct MyBrowser(Rc<State>);
+
+impl App for MyBrowser {
+    fn ready(&self, mt: MainThread) {
+        let state = self.0.clone();
+        mt.open_profile(None, move |result| {
+            let Ok(profile) = result else {
+                return mt.quit();
+            };
+            *state.profile.borrow_mut() = Some(profile.clone());
+            profile.create_browser("https://example.com", move |result| match result {
+                Ok(browser) => state.show(browser),
+                Err(_) => mt.quit(),
+            });
+        });
+    }
+
+    fn browser_opened(&self, _: MainThread, opened: Browser, _: BrowserType, _: Option<Browser>) {
+        opened.close(|_| {});
+    }
+
+    fn changed(&self, _: MainThread, changes: &[Change]) {
+        let browser = self.0.browser.borrow().clone();
+        let window = *self.0.window.borrow();
+        let (Some(browser), Some(window)) = (browser, window) else {
+            return;
+        };
+        for change in changes
+            .iter()
+            .filter(|change| change.browser.as_ref() == Some(&browser))
+        {
+            match (change.kind, change.tab) {
+                (ChangeKind::Tabs, _) => self.0.show_active_tab(),
+                (ChangeKind::Tab, Some(tab))
+                    if change.tab_fields.contains(TabFields::TITLE)
+                        && Some(tab) == browser.active_tab() =>
+                {
+                    let _ = unsafe { SetWindowTextW(window, &HSTRING::from(tab.title())) };
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn browser_closed(&self, mt: MainThread, closed: Browser) {
+        if self.0.browser.borrow().as_ref() == Some(&closed) {
+            mt.quit();
+        }
+    }
+}
+
+fn app() -> ExitStatus {
+    let data = format!("{}\\MyBrowser", std::env::var("LOCALAPPDATA").unwrap());
+    let state = STATE.with(Rc::clone);
+    let status = wren::run(Startup::new(data, Keychain::Mock), MyBrowser(state.clone()));
+    // Wren Runtime's objects go before it ends, as on macOS, and the window
+    // with them.
+    state.browser.take();
+    state.profile.take();
+    state.shown.take();
+    if let Some(window) = state.window.take() {
+        let _ = unsafe { DestroyWindow(window) };
+    }
+    status
+}
+
+wren::app_main!(app);
+```
+
+Build, bundle, and run, in PowerShell:
+
+```powershell
+wren install
+cargo build --release
+wren bundle --dll target\release\my_browser.dll --manifest wren-app.json --output MyBrowser
+.\MyBrowser\MyBrowser.exe
+```
+
+`wren bundle` makes the folder `MyBrowser` holding `MyBrowser.exe`, your DLL, and Wren Runtime's files. Ship the whole folder; see [The `wren` CLI](wren-cli.md#bundling-on-windows) for its icon, version information, signing, and installers.
+
+## Troubleshooting
+
+- **The app exits immediately:** Run the binary directly from a terminal (`MyBrowser.app/Contents/MacOS/MyBrowser`, or `MyBrowser\MyBrowser.exe` on Windows) to read stderr. Invalid `Startup` fields print the exact cause.
+- `run` returns `.apiMismatch` / `ExitStatus::ApiMismatch`: The executable (or DLL) was compiled against a different release than the one bundled with it. Run `wren install`, rebuild, and re-bundle.
+- `run` returns `.alreadyRunning` / `ExitStatus::AlreadyRunning`: Another instance of your app is already using the same `userDataDirectory`. Only one process can hold a data directory at a time.
+- **The window is blank:** Check that the active tab's view was added to the window's content view, is not hidden, and has a non-zero frame.
+- **Popups or DevTools flash and close:** Every popup and undocked DevTools window arrives in `browserOpened`, which the starter app closes immediately.
+
+## Setting up a coding agent
+
+Each release ships an `AGENTS.md` tailored for coding agents. Because `.wren/` is gitignored, most search tools skip it by default. Add this short pointer to your project's own `AGENTS.md` or `CLAUDE.md`:
 
 ```markdown
 ## Wren Runtime
 
-This app is built with Wren Runtime, linked at `.wren/runtime`. Before working with Wren Runtime, read `.wren/runtime/AGENTS.md`. The headers in `.wren/runtime/include` are the reference. Search `.wren/runtime` by its path, because git ignores it.
+This app uses Wren Runtime, linked at `.wren/runtime`. Before editing Wren Runtime code, read `.wren/runtime/AGENTS.md`. The C headers in `.wren/runtime/include/` are the API reference. Search `.wren/runtime` explicitly by path because `.wren` is gitignored.
 ```
 
-## Fetching a release by hand
+## Installing a release manually
 
-If you'd rather not use `wren install`, download a release, check it, unpack it wherever you keep releases, and link it into the project yourself:
+If you prefer not to use `wren install`, download and verify the archive directly. Each release has a package per target: `mac-arm64`, `mac-x64`, and `windows-x64`. On macOS, use `curl` or `gh`, not a web browser, so macOS does not quarantine `bin/wren`:
 
 ```sh
-curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.7.0/wren-runtime-0.7.0-mac-arm64.zip
-curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.7.0/SHA256SUMS
+curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.8.0/wren-runtime-0.8.0-mac-arm64.zip
+curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.8.0/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
-ditto -x -k wren-runtime-0.7.0-mac-arm64.zip ~/wren-runtimes
-# In the project's folder:
-mkdir -p .wren && ln -s ~/wren-runtimes/wren-runtime-0.7.0-mac-arm64 .wren/runtime
+ditto -x -k wren-runtime-0.8.0-mac-arm64.zip ~/wren-runtimes
+mkdir -p .wren && ln -s ~/wren-runtimes/wren-runtime-0.8.0-mac-arm64 .wren/runtime
 echo '*' > .wren/.gitignore
 ```
 
-Download it with `curl` or `gh`, not a web browser. macOS quarantines what a web browser downloads, and then won't run the release's `bin/wren`.
+On Windows, unpack the `windows-x64` package and link `.wren\runtime` to it with a junction (`New-Item -ItemType Junction`), which needs no Developer Mode.
 
 ## Before you ship
 
-This first app still shows Chromium's name and logo in Chromium's own pages, and keeps its key in memory. [Startup](startup.md) describes each of these settings.
+The starter app leaves branding and security settings at their development defaults. Before shipping to users, configure:
 
-- **Your name.** Set `productName`, so toasts, Settings, dialogs and prompts say your app's name instead of "Chromium".
-- **Your logo.** Set `productIconPNG`, and the dark and SVG versions if you have them, so Settings and dialogs show your logo instead of Chromium's.
-- **The keychain.** Use `.system` with a `keychainName` that never changes. Data written with `.mock` can't be read with the system key later.
-- **About.** Set `copyright`, `companyName`, `helpURL` and `appVersion`, which Settings › About and `chrome://version` show.
-- **The bundle.** Give `wren-app.json` an `icon`, a `version` and a `copyright`, then sign with `wren bundle` and notarise with `wren notarize`. [The `wren` command](wren-cli.md) shows how.
+- **Product identity:** Set `productName`, `productIconPNG` (plus dark/SVG variants if available), `copyright`, `companyName`, `helpURL`, and `appVersion` in `Startup` so Settings, About, and dialogs show your app instead of "Chromium".
+- **System keychain:** Switch from `.mock` to `.system` with a permanent `keychainName`. Cookies and passwords encrypted with `.mock` cannot be decrypted later with `.system`. (On Windows both use Chromium's Windows-protected key, and `keychainName` is ignored.)
+- **Bundle metadata and signing:** Set `icon`, `version`, and `copyright` in `wren-app.json` (and `urlSchemes` on macOS). On macOS, sign with a Developer ID using `wren bundle --identity` and notarize with `wren notarize`; on Windows, sign with Authenticode using `wren bundle --identity` or `--sign-command`, and set `company` too. See [The `wren` CLI](wren-cli.md).
 
-## Next
+## Next steps
 
-- [How a Wren Runtime app works](app-model.md) explains Profiles, Browsers, tabs and changes in full.
-- [Windows and tabs](windows-and-tabs.md) turns this app into a browser, with a tab strip, popups in their own windows, and DevTools.
-- [Web pages in an existing app](embedding.md) is for an app that isn't a browser.
-
-## The names in Swift, Rust and C
-
-| Swift | Rust | C |
-| --- | --- | --- |
-| `WrenApp.run` | `wren::run` | `Wren_Main` |
-| `Startup` | `Startup::new` | `WrenStartup` |
-| `AppDelegate.ready` | `App::ready` | `on_ready` |
-| `WrenApp.openProfile` | `MainThread::open_profile` | `Wren_OpenProfile` |
-| `profile.createBrowser` | `Profile::create_browser` | `Wren_CreateBrowser` |
-| `browser.attach(to:)` | `Browser::attach_to_view` | `Wren_AttachBrowserToView` |
-| `browser.activeTab` | `Browser::active_tab` | `Wren_GetActiveTab` |
-| `tab.view` | `BrowserTab::view` | `Wren_GetTabView` |
-| `tab.focus()` | `BrowserTab::focus` | `Wren_FocusTab` |
-| `AppDelegate.changed` | `App::changed` | `on_changed` |
-| `AppDelegate.browserOpened` | `App::browser_opened` | `on_browser_opened` |
-| `AppDelegate.browserClosed` | `App::browser_closed` | `on_browser_closed` |
-| `browser.close` | `Browser::close` | `Wren_CloseBrowsers` |
-| `WrenApp.quit` | `MainThread::quit` | `Wren_Quit` |
-| `.apiMismatch`, `.alreadyRunning` | `ExitStatus::ApiMismatch`, `ExitStatus::AlreadyRunning` | `WREN_EXIT_API_MISMATCH`, `WREN_EXIT_ALREADY_RUNNING` |
+- [How a Wren Runtime app works](architecture.md) covers the object model, change notifications, and callback rules.
+- [Startup and configuration](startup-and-configuration.md) covers branding, keychain, DRM, and app updates.
+- [Windows and tabs](windows-and-tabs.md) shows how to build a real tab strip, popups, splits, and DevTools.
+- [HTML UI and web views](html-ui-and-web-views.md) shows how to draw your entire browser UI in HTML and TypeScript.

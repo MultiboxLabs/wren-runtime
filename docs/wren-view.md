@@ -1,14 +1,25 @@
-# Handling a `<wren-view>`
+# Embedding tabs with `<wren-view>`
 
-Once your page shows tabs in `<wren-view>` elements ([Views in a web view](views-in-web-views.md)), your UI changes around them: tabs switch, sidebars dock, peeks expand, splits close and lists reorder. This page shows how to keep each tab's page looking right through all of it, with no blank frames, no stretched or misplaced pages, and no flicker.
+When you build your browser's UI in a `WebView` created with `embedsViews: true`, you place live browser tabs and side panels directly inside your HTML layout using the `<wren-view>` element:
 
-The rule underneath everything here: a tab's page is laid out at its element's size. Each new size means the page lays itself out and draws again, which takes it a frame or more. A new place, a clip, or a change of what covers the element costs the page nothing.
+```html
+<wren-view data-id="tab-5"></wren-view>
+<wren-view data-id="sidepanel-2"></wren-view>
+```
 
-## Switching tabs
+- `data-id="tab-<tab.id>"` hosts that tab's page (including docked DevTools when open).
+- `data-id="sidepanel-<browser.id>"` hosts that Browser's active side panel.
+- Style `<wren-view>` like any block element (`display: block` and explicit dimensions).
 
-Keep an element for every tab of the window, and give the background ones the `hidden` attribute. A hidden element keeps its tab's page, so a switch only changes which elements are hidden, and the tab you switch to shows at once, as it last drew. Chromium treats a tab in a hidden element as Chrome treats a background tab: its timers slow, it may be frozen or discarded, its media plays on, and it doesn't take clicks.
+This guide explains how to switch tabs, handle focus, resize without flicker, animate layouts, and capture GPU frames cleanly.
 
-`hidden` doesn't take the element out of your layout or change its size, so place and size every element yourself, hidden or not, as a native app sets a tab view's frame. The tab you switch to then never has to lay itself out again. Stack the elements in one place, such as in one grid cell, and keep each at the size its tab has when shown:
+## Switching tabs without blank frames
+
+Keep one `<wren-view>` element mounted for every tab in the window, and add the `hidden` attribute to background tabs.
+
+- A `hidden` `<wren-view>` keeps its tab attached at its laid-out size, stops painting it, and marks the tab as a background tab in Chromium (throttling timers, allowing freezing/discarding, keeping audio playing, and ignoring pointer input).
+- Switching tabs only flips `hidden` attributes, so the newly active tab appears immediately at its last drawn frame with no re-layout.
+- Because `hidden` on `<wren-view>` uses `visibility: hidden` rather than removing the element from layout, stack all tab views in the same grid cell so every tab stays sized to the viewport:
 
 ```css
 .pages {
@@ -19,122 +30,76 @@ Keep an element for every tab of the window, and give the background ones the `h
 }
 ```
 
-A split needs no element of its own. Show both tabs' elements side by side, with a divider of your own between them, and keep them at their halves while the split is hidden. A click or a key in the side that isn't active makes it the active tab, as in a native window, and you hear about it as a change.
+- **Avoid swapping one element's tab.** Reassigning `data-id` on a single `<wren-view>` detaches one tab and attaches another, leaving the element blank until the new page repaints (and clearing WebGL/2D canvases until the page redraws them).
+- **Split tabs:** Render both tabs' `<wren-view>` elements side by side with your own divider between them. Clicking or typing in the inactive pane activates that tab automatically and notifies your app via `.tabs`.
 
-`tab.focus()` gives the keyboard to the tab inside the web view. Give the newly active tab the keyboard when it becomes active, as Chrome does. A tab that's already in its element has `state().inElement` true, and `focus()` reaches it at once. A tab whose element is new gets its page a moment after your page asks for it. Its `state().inElement` then turns true, and `changed` reports `.inElement`, so give it the keyboard at that change.
+## Keyboard focus
 
-`webView.focus()` takes the keyboard back from a tab in one of its elements and gives it to your page, with no element of your page focused, as when your page needs a key itself, such as for ⌘L or a prompt. Don't call it just because your window became key: the window keeps what had its keyboard, so the tab that had it still does. A Browser you put in the background gives up the keyboard the same way, so its tab doesn't take the keys while another workspace is in front.
+- Call `tab.focus()` from native code, or `element.focus()` from JavaScript, to move keyboard focus into the embedded tab.
+- A newly created `<wren-view>` attaches its tab asynchronously a moment after mounting. Watch `.tab` with `tabFields.contains(.inElement)` (reading `tab.state().inElement`) and call `tab.focus()` once `inElement` becomes `true`.
+- Call `webView.focus()` from native code when your HTML chrome needs keyboard focus back (for example after Command-L to focus your address bar). Do **not** call `webView.focus()` simply because the window became key; the window remembers whichever tab or input last had focus.
 
-You can also change one element's `data-id` to show another tab. That moves the tab's page out of the element and the other tab's in, which costs more. The page you show stays empty until it has drawn, and its canvases stay blank until the page draws to them again, which some pages do only on input. A side panel's element works this way, and keeps the old panel showing until the new one has drawn.
+## Resizing cleanly (`waitForPage` and `whenDrawn`)
 
-## Resizing at once
+Every time a `<wren-view>` changes size, the embedded page has to lay out and paint a new frame. Moving or clipping the element costs the page nothing.
 
-When an element changes size once, such as when a sidebar docks or a split closes, set `waitForPage` on it. The web view then holds its next frame until the tab's page has drawn at the new size, as Chrome waits for an iframe, so the first frame at the new size shows the page laid out for it:
-
-```ts
-const view = document.querySelector<HTMLWrenViewElement>("wren-view")!;
-view.waitForPage = true;
-```
-
-Without it, the web view doesn't wait. For a frame or two it shows the page's last frame, laid out for the old size, at the element's new top left, with a strip of the element's background where the page doesn't reach. That's right for a size that changes on every frame, such as while the user drags a divider, because waiting at every frame would make the drag lag. Turn it off for the drag, and on again after:
+- **One-off resizes (sidebar toggle, split open/close):** Set `view.waitForPage = true` (or the `wait-for-page` HTML attribute). The web view holds its next frame until the tab has drawn at the new size (up to a 4-frame deadline), eliminating white strips or stretched frames.
+- **Continuous resizes (dragging a divider):** Turn `waitForPage` off during the drag so the divider stays 60/120 fps, then turn it back on when the pointer releases:
 
 ```ts
-divider.addEventListener("pointerdown", () => (view.waitForPage = false));
-divider.addEventListener("pointerup", () => (view.waitForPage = true));
+divider.addEventListener("pointerdown", () => {
+  view.waitForPage = false;
+});
+divider.addEventListener("pointerup", () => {
+  view.waitForPage = true;
+});
 ```
 
-The wait is up to four frames, as an iframe's is. A page slower than that shows its last frame once the time runs out, so a cover over the page, as in the next section, still helps for a slow page.
+- **Animating a resize:** Never animate `width` or `height` on `<wren-view>` directly. Instead, size the `<wren-view>` to its final width inside a wrapper with `overflow: hidden` (or `clip-path`), wait for `await view.whenDrawn()`, and animate the wrapper's clip.
+- **Synchronizing covers:** `await view.whenDrawn()` resolves to `true` once the tab has painted at the element's current laid-out size and reached the screen (or `false` if hidden, crashed, discarded, or timed out after 1 second). Use it to hide a snapshot overlay at the exact frame a resize finishes.
 
-A move or a clip never waits, with or without `waitForPage`, because neither asks anything of the page.
+## Reordering elements in React and other frameworks
 
-## Animating a size
+Moving an existing `<wren-view>` within the DOM inside the same JavaScript task (`insertBefore`, `append`, `moveBefore`, or reordering a keyed React list) keeps the tab attached with no re-layout or blank frame.
 
-Don't animate the element's `width` or `height`. Each frame would be a new size, and the page would lay itself out and draw again every frame, a frame or more behind your animation.
+Unmounting and remounting the element across ticks detaches the tab. In React, Vue, or Solid:
 
-Lay the page out once, at the size it ends at, and animate a clip instead. A tab's page draws all of itself inside the web view's window, however your page clips its element, so the part you uncover is already drawn. Chrome animates its side panel this way. Put the element at its final size inside a box with `overflow: hidden`, and animate the box:
+1. Key every `<wren-view>` by `tab.id` (`key={tab.id}`).
+2. Toggle `hidden` instead of conditionally unmounting `<wren-view>`.
+3. Set `.waitForPage` and `.closePicture` via a `ref` (or `wait-for-page` attribute).
 
-```css
-.panel {
-  overflow: hidden;
-  transition: width 350ms cubic-bezier(0.8, 0, 0.2, 1);
-}
-.panel > wren-view {
-  width: 360px;
-  height: 100%;
-}
-```
+## Capturing snapshots and close animations
 
-```ts
-panel.style.width = "0px";
-await view.whenDrawn(); // the page is laid out at 360 wide
-panel.style.width = "360px";
-```
+### On-demand GPU capture (`capture()`)
 
-A `clip-path` works the same way. Change the element's own size only where the layout settles, and set `waitForPage` for that one change.
-
-## Knowing when a page has drawn
-
-`whenDrawn()` resolves `true` once the element's page has drawn at the element's size, as your page laid it out when you called it, and that frame is on screen. Use it to time anything that covers a page while it resizes, in place of a guessed delay:
-
-```ts
-cover.hidden = false; // a picture of the page, over the element
-Object.assign(view.style, { left: "0px", width: "100%" });
-if (await view.whenDrawn()) {
-  cover.hidden = true;
-}
-```
-
-It resolves `false` for an element that shows nothing, a page that's hidden, discarded or crashed, or no such frame within a second, so a hung page never holds your UI. Take the cover away then too.
-
-## Moving an element in your page
-
-You can move an element anywhere in your page, and it keeps its tab, as long as it's back in the page before the task that moved it ends. `insertBefore`, `append` and `moveBefore` all keep the page, with no new layout and no blank frame. That's what a framework does when it reorders a keyed list.
-
-An element you take out and put back later is a new element to Chromium. The tab's page leaves it, shows nowhere until the element is back, and then draws again, its canvases blank until the page draws to them. To hide a tab for a while, use `hidden` instead.
-
-## Pictures of a page
-
-`capture()` gives your page a picture of the page an element shows, as an `ImageBitmap`. Viz copies the last frame on the GPU, with no readback, so a picture takes a few milliseconds, and your page can draw it in a canvas or upload it to WebGL, for an animation of your own:
+`await view.capture({ maxWidth, maxHeight, ignorePolicy })` copies the tab's latest composited frame on the GPU without CPU readback and returns an `ImageBitmap` (or `null` if hidden, crashed, or unavailable). Draw it to a `<canvas>` or upload it to WebGL, and always call `bitmap.close()` when finished to release GPU memory.
 
 ```ts
 const picture = await view.capture({ maxWidth: 800 });
 if (picture) {
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
   picture.close();
 }
 ```
 
-The picture is the tab's page alone, with no DevTools, or the side panel's page. It's `null` for an element that shows nothing, a hidden or discarded page, or no frame within a second. A picture lasts until you call its `close()` or drop it, even after its tab has closed, and holds GPU memory until then, so close each one when you're done with it.
+- Protected DRM frames are blanked in captures.
+- If the enterprise `DisableScreenshots` policy is active, `capture()` rejects with `NotAllowedError` unless `ignorePolicy: true` is passed (use `ignorePolicy: true` only for transient in-app UI animations, never for saving or sharing).
 
-Where the DisableScreenshots policy is set, `capture()` rejects with a `NotAllowedError`. Pass `ignorePolicy: true` only for a picture that stays in your UI, such as an animation.
+### Close animations (`closePicture` and `wrenviewclose`)
 
-### A picture of every close
-
-Set `closePicture` and every close of the element's tab gives you a picture of its last frame, however the close started: your page, a menu, a keyboard shortcut, `window.close()` or an extension. Until the picture comes, the element keeps showing that frame, as long as it stays in your page. Then it fires `wrenviewclose`:
+Set `view.closePicture` to automatically capture a tab's final frame whenever it closes (whether triggered by your UI, a shortcut, a menu, `window.close()`, or an extension). The element freezes on that final frame until the `wrenviewclose` event fires with `event.picture`:
 
 ```ts
 view.closePicture = { maxWidth: 800 };
 view.addEventListener("wrenviewclose", (event) => {
-  animateAway(event.picture); // null if there's no picture
+  animateTabClosing(event.picture); // ImageBitmap or null
   view.remove();
 });
 ```
 
-Keep the element in your page until the event comes, and take it out in the event's handler, as you start to draw the picture. Both then change in the same frame. If you take the element out earlier, whatever is behind it shows until the picture comes.
+Keep the `<wren-view>` in the DOM until `wrenviewclose` fires, then remove it in the same frame you start your animation. Closes cancelled by `beforeunload`, and tabs moved to another Browser, do not fire `wrenviewclose`.
 
-The tab has closed by then, and the tab behind it takes clicks. A close the page cancels with "Leave site?", and a tab that moves to another window, fire nothing.
-
-## With React and other frameworks
-
-A framework keeps your elements for you, which mostly does the right thing. These are the cases to get right:
-
-- **Key each element by its tab,** such as `key={tab.id}`, and keep one element for each tab while the tab exists. Reordering the list then moves the elements, which keeps their pages.
-- **Don't swap `data-id` to switch tabs.** Rendering one element whose `data-id` follows the active tab moves pages in and out on every switch. Render an element per tab, and set `hidden` on the ones in the background.
-- **Mind what unmounts.** An element the framework unmounts leaves the page, and its tab's page goes back to its own view. A conditional wrapper around the element, or a key that changes, unmounts it. Move the condition into `hidden`.
-- **Set properties after mounting.** `waitForPage` and `closePicture` are properties of the element, so set them from a ref, or use the `wait-for-page` attribute in your markup.
-- **Re-renders cost nothing.** A render that leaves the element's attributes and place as they were doesn't touch its page.
-
-## The names in Swift, Rust and C
+## Related native APIs
 
 | Swift | Rust | C |
 | --- | --- | --- |
@@ -142,3 +107,8 @@ A framework keeps your elements for you, which mostly does the right thing. Thes
 | `tab.state().inElement` | `TabState::in_element` | `WrenTabState.in_element` |
 | `.inElement` in `changed` | `TabFields::IN_ELEMENT` | `WREN_TAB_FIELD_IN_ELEMENT` |
 | `webView.focus()` | `WebView::focus` | `Wren_FocusWebView` |
+
+## Header and type reference
+
+- [`WrenWebView.h`](../include/WrenWebView.h)
+- `page/wren.d.ts` (included in every Wren Runtime release)

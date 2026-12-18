@@ -74,8 +74,8 @@ WREN_API WrenResult Wren_WriteClipboard(const WrenClipboardData* data);
 // its strings are borrowed until the callback returns. `data` is NULL unless
 // `result` is WREN_OK.
 typedef void (*WrenClipboardCallback)(void* context,
-                                      const WrenClipboardData* data,
-                                      WrenResult result);
+                                      WrenResult result,
+                                      const WrenClipboardData* data);
 
 // Reads `kinds`, WrenClipboardKinds bits, from the system clipboard as it is
 // at the call, and gives them to `callback` from the event loop. The call

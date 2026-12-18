@@ -33,28 +33,41 @@ main() {
     from="$releases/latest/download"
   fi
 
-  if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
-    fail "Wren runs only on macOS on Apple silicon."
+  if [ "$(uname -s)" != Darwin ]; then
+    fail "Wren's install.sh is for macOS; on Windows, run install.ps1."
   fi
+  # Apple silicon's is plain wren, as in every release; Intel Macs' came
+  # with 0.8.0. A shell under Rosetta still says arm64 here.
+  case "$(uname -m)" in
+    arm64) asset=wren ;;
+    x86_64)
+      if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
+        asset=wren
+      else
+        asset=wren-mac-x64
+      fi
+      ;;
+    *) fail "Wren has no release for $(uname -m) Macs." ;;
+  esac
 
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
 
-  say "Downloading wren from $from"
-  curl -fsSL -o "$scratch/wren" "$from/wren" ||
-    fail "Could not download $from/wren"
+  say "Downloading $asset from $from"
+  curl -fsSL -o "$scratch/wren" "$from/$asset" ||
+    fail "Could not download $from/$asset (Intel Macs have releases from 0.8.0)"
 
   # Releases before 0.4.0 list only their zips in SHA256SUMS.
   expected=""
   if curl -fsSL -o "$scratch/SHA256SUMS" "$from/SHA256SUMS" 2>/dev/null; then
-    expected="$(awk '$2 == "wren" || $2 == "*wren" { print $1 }' "$scratch/SHA256SUMS")"
+    expected="$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$scratch/SHA256SUMS")"
   fi
   if [ -n "$expected" ]; then
     actual="$(shasum -a 256 "$scratch/wren" | awk '{ print $1 }')"
     [ "$actual" = "$expected" ] ||
       fail "The download does not match SHA256SUMS (its SHA-256 is $actual). Nothing was installed."
   else
-    say "This release's SHA256SUMS does not list wren, so it was not checked."
+    say "This release's SHA256SUMS does not list $asset, so it was not checked."
   fi
 
   chmod +x "$scratch/wren"
