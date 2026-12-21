@@ -259,6 +259,7 @@ wren bundle --dll target\release\my_browser.dll --manifest wren-app.json --outpu
 | `--output PATH` | The folder to make; replaced if it already exists (required) |
 | `--library PATH` | Another DLL your DLL loads, put beside it; repeatable |
 | `--runtime PATH` | Wren Runtime's `runtime/` folder (defaults to `.wren/runtime`'s when the manifest names a release, else that of the release `wren` came from) |
+| `--icon-out PATH` | Also write the app's icon to this path as a `.ico`, for your installer |
 | `--identity CERT` | Sign with this certificate from your certificate store, by SHA-1 thumbprint or subject name, using `signtool` |
 | `--sign-command COMMAND` | Or sign with your own command, run by `cmd.exe`: `{files}` is every file to sign, quoted, and `{file}` runs it once for each |
 | `--timestamp-url URL` | The RFC 3161 timestamp server for `signtool` (DigiCert's unless given) |
@@ -270,6 +271,8 @@ Without `--identity` or `--sign-command`, the folder is unsigned, as an ad hoc m
 ### Installers and the sandbox's read access
 
 `wren bundle` makes a folder, not an installer. Ship the folder as a zip, or wrap it in the installer of your choice (Velopack, Inno Setup, WiX, MSIX), which also registers the app with Windows ([Registering with Windows](#registering-with-windows)).
+
+An installer that takes its icon as a `.ico`, such as Velopack's `vpk pack --icon`, can have the app's own: `wren bundle --icon-out build\MyBrowser.ico` writes the icon it puts in the executable, made from your manifest's PNG, or your manifest's `.ico` unchanged. Put it outside the `--output` folder, unless you want to ship it with the app.
 
 Chromium runs some of its processes, such as the network service and the one that plays protected media, in AppContainer sandboxes, which can read the app's folder only if the folder grants two capabilities, `chromeInstallFiles` and `lpacChromeInstallFiles`, read and execute. Chrome's installer grants them, and `wren bundle` grants them on the folder it makes. Files copied, unzipped, or installed elsewhere take their new folder's access instead:
 

@@ -1,33 +1,25 @@
-# Wren Runtime 0.8.1
+# Wren Runtime 0.8.2
 
 - **Chromium:** 159.0.8154.113
 - **API versions:** `WREN_API_VERSION` 110, `WREN_UNSTABLE_UI_VERSION` 6
 - **Targets:** macOS 13+ on Apple silicon (`mac-arm64`) and Intel (`mac-x64`), Windows 10+ on x64 (`windows-x64`)
 - **Rust SDK:** Rust 1.85+
 
-This release makes Windows apps ready to ship with an installer, adds `:state(drawn)` to `<wren-view>`, aligns macOS Sign in with Apple with Safari, and fixes Windows focus, find bar clicks, and print preview rounding.
+This release adds `--icon-out` to `wren bundle` on Windows, fixes Windows icon scaling ringing, makes `:state(drawn)` wait for frame presentation, and fixes macOS Sign in with Apple approval and cancellation bugs.
 
 ## What's new
 
-- **Windows app registration:** `Wren_WindowsRegisterApp` and `Wren_WindowsUnregisterApp` (or `--wren-register-app` and `--wren-unregister-app[=state]`) register and remove a Windows app from `wren-app.json` for Default Apps, Open With, URL schemes, file types, and Windows' list of browsers.
-- **Native Windows notifications:** A registered Windows app's notifications now go through Windows with its own name and icon, and clicks reach the page even after the app quits.
-- **Windows launch URLs and files:** URLs of any scheme and files passed when launching a closed Windows app now reach `on_open_urls` after `on_ready`.
-- **Drawn state for web views:** `<wren-view>` matches `:state(drawn)` once its page has drawn until it switches pages or clears, so placeholder styling can apply only before first paint (`wren-view:not(:state(drawn))`).
+- `wren bundle --icon-out PATH`: On Windows, also writes the app's generated `.ico` file to `PATH`, for installers such as Velopack.
 
 ## Breaking changes
 
-See `docs/compatibility.md` for full upgrade details.
-
-- Bundle Windows apps again with this release's `wren bundle`; executables stamped by 0.8.0 are not recognized by this runtime.
-- Windows registry keys, crash reports, policies, and `AppUserModelID` are now derived from `bundleId` (and optional `appUserModelId`) instead of `displayName`.
-- `setDefaultBrowser` and `registerProtocolHandler` on Windows register only the schemes and file types listed in `wren-app.json`, and `setDefaultBrowser` requires `http` and `https` in `urlSchemes`.
-- `on_open_urls` on Windows now receives every launch URL regardless of scheme; check a URL's scheme before opening it in a tab.
+None. See `docs/compatibility.md` for breaking changes in earlier releases.
 
 ## Fixes
 
-- Sign in with Apple (macOS, Experimental) now opens on Apple's own sites (iCloud.com, iCloud.com.cn) without timing out, shows Apple's sign-in form on cancel, keeps the sheet open until macOS ends it, disables Chromium commands while open, waits for background tabs to be shown, and no longer leaves windows dimmed when a tab closes.
-- Fixed keyboard shortcuts stopping on Windows after closing print preview or returning with Alt+Tab, and fixed clicks over Chromium's find bar passing through to the page.
-- Rounded print preview's upper corners to match the platform dialog look.
+- `<wren-view>` now matches `:state(drawn)` once its page's first frame is presented on screen instead of when the page submits it, so placeholders under `wren-view:not(:state(drawn))` no longer disappear before the page shows.
+- `wren bundle` on Windows now scales PNG icons without the faint ringing outline that showed as bright specks around icon edges in Explorer's details pane.
+- Sign in with Apple (macOS, Experimental) no longer crashes when Apple's response has no cookies, keeps `SameSite=None` on Apple's cookies, delivers an immediate cancel to the page, stops hanging if the network service restarts mid-response, and reports a cancel in Apple's sign-in frame on iCloud.com as cancelled rather than failed.
 
 ## Known issues
 

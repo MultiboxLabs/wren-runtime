@@ -35,7 +35,7 @@ Keep one `<wren-view>` element mounted for every tab in the window, and add the 
 
 ## Before the page draws (`:state(drawn)`)
 
-A `<wren-view>` shows nothing of its own until its page sends a frame, so whatever is under the element shows through while a new tab loads. Once the page has drawn there, the element matches the CSS custom state `:state(drawn)`, until it shows another page or none (a side panel showing another panel, or a `data-id` changed or removed).
+A `<wren-view>` shows nothing of its own until its page's first frame is on screen, so whatever is under the element shows through while a new tab loads. Once that frame is on screen, the element matches the CSS custom state `:state(drawn)`, until it shows another page or none (a side panel showing another panel, or a `data-id` changed or removed).
 
 Give the element a placeholder colour only while it doesn't match:
 
