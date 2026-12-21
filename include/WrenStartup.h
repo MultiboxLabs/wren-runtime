@@ -260,10 +260,8 @@ typedef struct WrenStartup {
   // Apple's answer as it would from that page. WrenTabState.sign_in_with_apple
   // tells the app while the sheet is open.
   //
-  // It uses an undocumented macOS service (AppSSO), the one Safari uses,
-  // because macOS has no documented API for it. Apple may change or remove
-  // the service in any macOS release; if it does, pages use Apple's sign-in
-  // page as before.
+  // A macOS release may change how the sheet works; if it stops working,
+  // pages use Apple's sign-in page as before.
   //
   // macOS answers only an app signed with the
   // com.apple.developer.web-browser.public-key-credential entitlement, which

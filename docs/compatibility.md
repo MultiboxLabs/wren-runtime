@@ -17,13 +17,38 @@ To upgrade:
 
 - **Core:** `Wren.h` and every header it includes except `WrenUnstableUI.h`. Minor releases do not remove or break symbols except as listed under [Breaking changes](#breaking-changes). Releases may add struct fields anywhere, so always initialize C structs by field name (designated initializers).
 - **Unstable UI:** `WrenUnstableUI.h`, `WREN_UNSTABLE_UI_VERSION`, Swift methods marked `"Unstable."`, and Rust `wren::unstable_ui`. Tracks Chrome's localized bubble copy (`Wren_Copy*UIText`) and Chrome-specific bubble layouts. Any release may change or remove symbols here. Not needed if you write your own copy or let Chromium draw popovers.
-- **Experimental:** Marked `"Experimental."` in headers and SDKs. Currently DRM (`Startup.drm`), Sign in with Apple's macOS sheet (`Startup.signInWithApple`, which rests on an undocumented macOS service), the `mac-x64` package for Intel Macs, and Liquid Glass (Swift `WebView(glass:)` and Rust `WebViewOptions.glass`, `WebView.canDrawGlass` / `Wren_CanDrawGlass`, `-wren-glass`, `-wren-glass-tint`). No stability promise before v1.0; any release may change or remove them. Always provide a CSS `background` fallback when using Liquid Glass.
+- **Experimental:** Marked `"Experimental."` in headers and SDKs. Currently DRM (`Startup.drm`), Sign in with Apple's macOS sheet (`Startup.signInWithApple`), the `mac-x64` package for Intel Macs, and Liquid Glass (Swift `WebView(glass:)` and Rust `WebViewOptions.glass`, `WebView.canDrawGlass` / `Wren_CanDrawGlass`, `-wren-glass`, `-wren-glass-tint`). No stability promise before v1.0; any release may change or remove them. Always provide a CSS `background` fallback when using Liquid Glass.
 
 Each release pins one Chromium version (readable at runtime via `Wren_GetVersionInfo`). Upstream web-platform and extension changes come from that Chromium version.
 
 ## Breaking changes
 
 Releases not listed here introduced no Core breaking changes.
+
+### v0.8.1
+
+Build against `WREN_API_VERSION` 110 (and `WREN_UNSTABLE_UI_VERSION` 6 if using `WrenUnstableUI.h`).
+
+#### Windows apps are named by their bundle ID
+
+Bundle your app again with this release's `wren bundle`: an executable stamped by an older one is not an app to this release's runtime.
+
+- **Registry key and crash reports:** The app's registry key moved from `Software\<company>\<displayName>` to `Software\<company>\<bundleId>`, and its crash reports from `%LOCALAPPDATA%\<company>\<displayName>` to `%LOCALAPPDATA%\<company>\<bundleId>`.
+- **Policies:** Read from `SOFTWARE\Policies\<company>\<name>`, which was `SOFTWARE\Policies\<company>\<displayName>`.
+- **AppUserModelID:** `appUserModelId` in `wren-app.json`, or `bundleId`, the same for every window and profile. Give your installer's shortcuts the new ID.
+  - It was `<company>.<displayName>` with spaces as underscores, with a suffix for the user, and the profile's name for a profile other than the first.
+
+#### A Windows app registers only what its manifest lists
+
+`setDefaultBrowser` and a page's `registerProtocolHandler` register the app from `wren-app.json`: its own name and description, `urlSchemes`, and `documentTypes`, where they registered Chromium's name, schemes and file types under Chromium's ProgIDs. An app whose `urlSchemes` lacks `http` or `https` is not a browser on Windows, and `setDefaultBrowser` answers not allowed, as on macOS. List both, and register the app from your installer ([The `wren` CLI](wren-cli.md#registering-with-windows)).
+
+#### A registered Windows app's notifications are Windows'
+
+Once your installer registers the app, its pages' notifications are Windows' own, with your app's name and icon, in Windows' notification center, and a click reaches the page after the app quits too. They were Chromium's popups, which they still are in an app that isn't registered. Bundle again with this release's `wren bundle`, which adds `notification_helper.exe` and `<name>.png` beside the executable, and register on install and each update ([The `wren` CLI](wren-cli.md#registering-with-windows)).
+
+#### `on_open_urls` on Windows gets every launch's URLs, whatever their scheme
+
+The URLs and files the app was launched with reach `on_open_urls` after `on_ready`, as a later launch's already did, and a URL of any scheme reaches it, such as your app's own, where only URLs Chromium would open in a tab did. Check a URL's scheme before you open it in a tab, as on macOS.
 
 ### v0.8.0
 

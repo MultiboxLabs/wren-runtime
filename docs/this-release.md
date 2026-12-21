@@ -1,44 +1,33 @@
-# Wren Runtime 0.8.0
+# Wren Runtime 0.8.1
 
-- **Chromium:** 159.0.8154.59 -> 159.0.8154.113
-- **API versions:** `WREN_API_VERSION` 108, `WREN_UNSTABLE_UI_VERSION` 6
+- **Chromium:** 159.0.8154.113
+- **API versions:** `WREN_API_VERSION` 110, `WREN_UNSTABLE_UI_VERSION` 6
 - **Targets:** macOS 13+ on Apple silicon (`mac-arm64`) and Intel (`mac-x64`), Windows 10+ on x64 (`windows-x64`)
 - **Rust SDK:** Rust 1.85+
 
-This release adds Intel Mac and Windows support, redesigns the C API and both SDKs around single-call snapshots, and adds infobars drawn by your app, page colour sampling, iCloud Keychain passkeys, and a system look for dialogs and Picture in Picture.
+This release makes Windows apps ready to ship with an installer, adds `:state(drawn)` to `<wren-view>`, aligns macOS Sign in with Apple with Safari, and fixes Windows focus, find bar clicks, and print preview rounding.
 
 ## What's new
 
-- **Intel Mac support (Experimental):** A `mac-x64` package for Intel Macs; `wren install --arch x64` installs it beside the Apple silicon package, so one project builds for both.
-- **Windows support:** A `windows-x64` package for Windows 10+ on x64, with the C API and Rust SDK; `install.ps1` installs `wren`, and `wren bundle --dll` makes your app's folder with its icon and version information, Authenticode-signed if you ask.
-- **Infobars drawn by your app:** Read every infobar Chromium raises in a tab (`WrenInfoBars.h`) and draw it yourself, then press its buttons, follow its links, or close it.
-- **Page colour sampling:** `Wren_WatchTabPixels` (`WrenCapture.h`) reports the colours of a region of a page whenever they change, and `Wren_ReadTabPixels` reads them once, so your UI can match the page.
-- **iCloud Keychain passkeys (macOS):** With Apple's browser passkey entitlement, pages use iCloud Keychain passkeys through macOS's own sheet over your window.
-- **Sign in with Apple (macOS, Experimental):** `WrenStartup.sign_in_with_apple` sends a page's Sign in with Apple to Apple's sheet.
-- **System look for dialogs and popovers:** `WrenStartup.dialog_look` gives Chromium's dialogs and popovers the system's background, the user's accent colour, and rounded corners, on macOS and Windows.
-- **System look for Picture in Picture:** `WrenStartup.picture_in_picture_look` gives a page's video window rounded corners and controls laid out like the system player's, with Liquid Glass on macOS.
-- **Dolby audio decoding:** AC-3 and E-AC-3 (Dolby Atmos) audio, decoded by the platform on macOS and Windows.
+- **Windows app registration:** `Wren_WindowsRegisterApp` and `Wren_WindowsUnregisterApp` (or `--wren-register-app` and `--wren-unregister-app[=state]`) register and remove a Windows app from `wren-app.json` for Default Apps, Open With, URL schemes, file types, and Windows' list of browsers.
+- **Native Windows notifications:** A registered Windows app's notifications now go through Windows with its own name and icon, and clicks reach the page even after the app quits.
+- **Windows launch URLs and files:** URLs of any scheme and files passed when launching a closed Windows app now reach `on_open_urls` after `on_ready`.
+- **Drawn state for web views:** `<wren-view>` matches `:state(drawn)` once its page has drawn until it switches pages or clears, so placeholder styling can apply only before first paint (`wren-view:not(:state(drawn))`).
 
 ## Breaking changes
 
-See `docs/compatibility.md` for every renamed and replaced call, in C, Swift, and Rust.
+See `docs/compatibility.md` for full upgrade details.
 
-- Multi-field and list getters are replaced by single-call `Wren_Copy*` snapshots freed with `Wren_Free` (tabs, omnibox, profiles, side panel, downloads, extensions, bookmarks, popovers, context menus, shortcuts); the Swift and Rust SDKs return native values.
-- `WrenBrowser.h` is split into `WrenProfile.h`, `WrenHistory.h`, and `WrenBrowser.h`; nothing changes if you include `Wren.h`.
-- Calls and types are renamed for consistency: action calls are `Wren_Run*Action`, bitmask types are plural (`WrenTabAlerts`), and indices and counts are `size_t` with `WREN_INDEX_END`.
-- More calls return `WrenResult` with out-parameters, and every C completion callback takes `(context, result, ...)` first.
-- Closing your own page info popover after a change that needs a reload now raises Chrome's reload infobar in the tab, and `WrenSiteState.reload_needed` goes back to false.
+- Bundle Windows apps again with this release's `wren bundle`; executables stamped by 0.8.0 are not recognized by this runtime.
+- Windows registry keys, crash reports, policies, and `AppUserModelID` are now derived from `bundleId` (and optional `appUserModelId`) instead of `displayName`.
+- `setDefaultBrowser` and `registerProtocolHandler` on Windows register only the schemes and file types listed in `wren-app.json`, and `setDefaultBrowser` requires `http` and `https` in `urlSchemes`.
+- `on_open_urls` on Windows now receives every launch URL regardless of scheme; check a URL's scheme before opening it in a tab.
 
 ## Fixes
 
-- Chromium 159.0.8154.113 brings Chromium's security and stability fixes since 159.0.8154.59.
-- Fixed a possible crash when a navigation your app opens in a new tab starts while a tab loads, such as a discarded tab becoming active.
-- Fixed `<wren-view>` capture and close pictures being empty while a tab navigated to another site.
-- Fixed `Wren_CaptureTab` answering `WREN_ERROR_NO_IMAGE` instead of `WREN_ERROR_TAB_UNAVAILABLE` for a tab that closed while it was captured.
-- Fixed web view pages slowing down as they held more `<wren-view>` elements.
-- Fixed Chromium's certificate viewer ignoring dark mode.
-- Fixed a page receiving hover events through a window in front of it, such as another app's Picture in Picture window, on macOS.
-- Fixed drag areas not always moving their window on macOS 27.2, due to a macOS bug that can stop window drags until the user logs out.
+- Sign in with Apple (macOS, Experimental) now opens on Apple's own sites (iCloud.com, iCloud.com.cn) without timing out, shows Apple's sign-in form on cancel, keeps the sheet open until macOS ends it, disables Chromium commands while open, waits for background tabs to be shown, and no longer leaves windows dimmed when a tab closes.
+- Fixed keyboard shortcuts stopping on Windows after closing print preview or returning with Alt+Tab, and fixed clicks over Chromium's find bar passing through to the page.
+- Rounded print preview's upper corners to match the platform dialog look.
 
 ## Known issues
 

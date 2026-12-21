@@ -33,6 +33,23 @@ Keep one `<wren-view>` element mounted for every tab in the window, and add the 
 - **Avoid swapping one element's tab.** Reassigning `data-id` on a single `<wren-view>` detaches one tab and attaches another, leaving the element blank until the new page repaints (and clearing WebGL/2D canvases until the page redraws them).
 - **Split tabs:** Render both tabs' `<wren-view>` elements side by side with your own divider between them. Clicking or typing in the inactive pane activates that tab automatically and notifies your app via `.tabs`.
 
+## Before the page draws (`:state(drawn)`)
+
+A `<wren-view>` shows nothing of its own until its page sends a frame, so whatever is under the element shows through while a new tab loads. Once the page has drawn there, the element matches the CSS custom state `:state(drawn)`, until it shows another page or none (a side panel showing another panel, or a `data-id` changed or removed).
+
+Give the element a placeholder colour only while it doesn't match:
+
+```css
+wren-view {
+  border-radius: 12px;
+}
+wren-view:not(:state(drawn)) {
+  background: black;
+}
+```
+
+Don't leave a fill under a page with rounded corners once it has drawn, whether on the element or on a box behind it. The page's corners are smoothed separately from your HTML, so a fill of the same shape shows through them as a thin ring round each corner.
+
 ## Keyboard focus
 
 - Call `tab.focus()` from native code, or `element.focus()` from JavaScript, to move keyboard focus into the embedded tab.

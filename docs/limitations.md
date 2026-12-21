@@ -21,7 +21,7 @@ When building against the Windows C API or Rust SDK:
 
 - **No Swift SDK:** The Swift SDK is AppKit-based and macOS-only.
 - **DLL entry point:** Windows apps compile as a DLL exporting `WrenAppMain` (`wren::app_main!` in Rust), loaded by Wren Runtime's host executable, which `wren bundle` names and stamps for the app.
-- **No installer:** `wren bundle` makes an app folder; installers, and the sandbox's read access they must grant outside Program Files, are yours ([The `wren` CLI](wren-cli.md#installers-and-the-sandboxs-read-access)).
+- **No installer:** `wren bundle` makes an app folder; installers are yours, with the sandbox's read access they must grant outside Program Files ([The `wren` CLI](wren-cli.md#installers-and-the-sandboxs-read-access)) and the registration they write ([Registering with Windows](wren-cli.md#registering-with-windows)).
 - **Views and coordinates:** Native views are child `HWND`s (`SetParent` / `SetWindowPos`). Screen coordinates are physical pixels of the virtual screen; view-local coordinates are device-independent pixels.
 - **No main menu bar:** Shortcuts still work, and `Wren_SetDockMenu` populates the taskbar Jump List.
 - **No Liquid Glass:** `canDrawGlass` is always `false`; pages render their CSS fallback.

@@ -128,7 +128,7 @@ startup.signInWithApple = true
 startup.sign_in_with_apple = true;
 ```
 
-macOS has no documented API for this, so Wren Runtime uses the undocumented macOS service (AppSSO) that Safari uses. Apple may change or remove it in any macOS release; if it does, or if your app lacks the entitlement, pages use Apple's sign-in page as before. Using an undocumented service is your decision to make for your app.
+It is experimental: a macOS release may change how the sheet works. If it stops working, or your app lacks the entitlement, pages use Apple's sign-in page as before.
 
 While the sheet is open, the tab's state reports it, so your app can show its own effect over the tab, such as dimming the page. A `.signInWithApple` (`TabFields::SIGN_IN_WITH_APPLE`) change comes when the sheet opens and again when it ends:
 
@@ -155,10 +155,10 @@ if change.tab_fields.contains(TabFields::SIGN_IN_WITH_APPLE) {
 ```
 
 - **Approved** means Apple approved and its answer went to the page. Whether the site then signs the user in is up to the site.
-- **Cancelled** leaves the page where it was, as in Safari.
+- **Cancelled** leaves the page where it was, as in Safari. In Apple's sign-in frame (see below), the frame shows Apple's sign-in form instead. Closing the tab while the sheet is open also cancels it.
 - **Failed** sends the page on to Apple's sign-in page.
 
-Only a tab's own page uses the sheet, not an iframe; a site that opens Apple's sign-in in a popup reports it on the popup's tab.
+The sheet opens when a tab's page goes to Apple's sign-in page, or, as in Safari, when a page on one of Apple's own sites (such as iCloud.com) shows Apple's sign-in in an iframe. An iframe on any other site always gets Apple's sign-in page. A site that opens Apple's sign-in in a popup reports it on the popup's tab. A page in a background tab waits, and the sheet opens when its tab is shown. If a script or an extension stops the page or sends it elsewhere while the sheet is open, the sheet stays, as in Safari, and approving still signs the page in.
 
 ## Channel, Google API key, and Chromium switches
 
@@ -175,7 +175,7 @@ Other startup fields are covered in their dedicated guides:
 
 ## Receiving URLs and Dock clicks
 
-- `openURLs`: Called when the OS asks your app to open one or more URLs or files (Apple Events, Handoff, file double-clicks on macOS; second-launch arguments on Windows). On macOS, `request.source` indicates where the request came from (`app`, `handoff`, `file`, `unknown`), and `appID`, `appName`, and `appPath` identify the calling app when available. Make sure you also declare `urlSchemes` and `documentTypes` in `wren-app.json` (see [The `wren` CLI](wren-cli.md#url-schemes-and-file-types)).
+- `openURLs`: Called when the OS asks your app to open one or more URLs or files (Apple Events, Handoff, file double-clicks on macOS; on Windows, the URLs and files the app is launched with, whether it was running or not, after `ready`). On macOS, `request.source` indicates where the request came from (`app`, `handoff`, `file`, `unknown`), and `appID`, `appName`, and `appPath` identify the calling app when available. Make sure you also declare `urlSchemes` and `documentTypes` in `wren-app.json` (see [The `wren` CLI](wren-cli.md#url-schemes-and-file-types)).
 - `reopen`: macOS only. Called when the user clicks the Dock icon while the app is running, passing `hasVisibleWindows`. If `false`, bring a window forward or create a new one.
 
 ## Default browser

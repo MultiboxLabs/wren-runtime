@@ -225,12 +225,61 @@ WREN_API void Wren_GetDefaultBrowserState(WrenDefaultBrowserCallback callback,
 WREN_API void Wren_SetDefaultBrowser(WrenDefaultBrowserCallback callback,
                                      void* context);
 
+#if defined(_WIN32)
+// --- Windows: the app's registration ----------------------------------------
+//
+// The app's installer registers it with Windows, which then lists it in
+// Default Apps and Open With and opens it for its URL schemes and file types
+// (wren-app.json's urlSchemes, and documentTypes with their extensions). A
+// browser, an app that lists http and https, is also in Windows' list of
+// browsers. Only what the manifest lists is registered, never Chromium's own
+// schemes and file types. An app installed under Program Files is registered
+// for every user of the computer, which needs an administrator's rights, and
+// any other for the user who runs the call. The keys, ProgIDs and
+// AppUserModelID are named from the manifest's bundleId. A registered app's
+// notifications are Windows' own, with its name and icon, and a click on
+// one, even after the app quits, starts the app and reaches the page; an
+// app that isn't registered shows Chromium's own popups.
+//
+// Both run before Wren_Main, from WrenAppMain, as an installer's hook does,
+// and return WREN_ERROR_NOT_ALLOWED once it has started, or in an executable
+// `wren bundle` did not make. An installer that only runs commands can run
+// the app's executable with --wren-register-app or --wren-unregister-app
+// (=state for WREN_WINDOWS_UNREGISTER_APP_STATE) instead, which do the same
+// without loading the app's DLL and exit with the WrenResult. Neither opens a
+// window.
+
+// Registers the app, replacing what an earlier registration wrote, so an
+// installer runs it on install and on every update. A URL scheme another
+// program already opens is left to it, and the user can choose the app for
+// it in Windows' Settings. WREN_ERROR_NOT_ALLOWED for an app installed
+// machine-wide without an administrator's rights; WREN_ERROR_SYSTEM if
+// Windows refused a write, which leaves nothing registered.
+// Wren_SetDefaultBrowser and a page's navigator.registerProtocolHandler write
+// the same registration.
+WREN_API WrenResult Wren_WindowsRegisterApp(void);
+
+typedef enum WrenWindowsUnregisterFlags {
+  // Also delete the app's own registry key, Software\<company>\<bundleId>,
+  // where Chromium keeps state of the app's profiles: for an uninstall that
+  // also deletes the app's data folder.
+  WREN_WINDOWS_UNREGISTER_APP_STATE = 1u << 0,
+} WrenWindowsUnregisterFlags;
+
+// Removes the app's registration and its Jump List, as an installer's
+// uninstall does. Removing what isn't there succeeds. `flags` is a mask of
+// WrenWindowsUnregisterFlags; WREN_ERROR_INVALID_ARGUMENT for any other bit.
+WREN_API WrenResult Wren_WindowsUnregisterApp(uint32_t flags);
+#endif
+
 // --- Requests to open URLs --------------------------------------------------
 //
 // What on_open_urls gets (WrenAppDelegate.h): the URLs, and where the request
 // came from when the system says. Only macOS says. On a platform that cannot
 // tell, every request is WREN_OPEN_URLS_SOURCE_UNKNOWN, with no app. On Windows
-// a request is a second launch's URLs, and nothing names its sender.
+// a request is a launch's arguments, the one that started the app (after
+// on_ready) or a later one: each URL, whatever its scheme, and each file, as a
+// file: URL. Nothing names its sender.
 
 // Where a request to open URLs came from.
 typedef enum WrenOpenURLsSource {

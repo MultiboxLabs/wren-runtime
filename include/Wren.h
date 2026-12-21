@@ -100,7 +100,7 @@ extern "C" {
 // WrenUnstableUI.h has its own version, WREN_UNSTABLE_UI_VERSION. Set
 // WrenStartup.api_version to this. Wren_Main refuses any other version. The
 // Compatibility guide has the details.
-#define WREN_API_VERSION 108
+#define WREN_API_VERSION 110
 
 typedef struct WrenProfile WrenProfile;
 typedef struct WrenBrowser WrenBrowser;
@@ -215,6 +215,9 @@ typedef enum WrenResult {
   WREN_ERROR_NO_IMAGE = 16,
   // The context menu has closed, or never existed. See WrenContextMenus.h.
   WREN_ERROR_CONTEXT_MENU_CLOSED = 17,
+  // The system refused, such as Windows' registry a write. See
+  // Wren_WindowsRegisterApp.
+  WREN_ERROR_SYSTEM = 18,
 } WrenResult;
 
 // Receives the result of a call that answers later, from the event loop.
