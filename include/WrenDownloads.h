@@ -175,6 +175,41 @@ WREN_API WrenResult Wren_CopyDownload(WrenDownloadID download,
 WREN_API WrenResult Wren_RunDownloadAction(WrenDownloadID download,
                                            WrenDownloadActions action);
 
+// Receives the download Wren_StartDownload started, once, from the event loop.
+// A site that cannot be reached, or answers with an error such as a 404, gives
+// a download too, which soon reads WREN_DOWNLOAD_STATUS_FAILED and says why,
+// after the save panel if Chromium asks where to save.
+// `download` is WREN_NO_DOWNLOAD unless `result` is WREN_OK, and
+// WREN_ERROR_DOWNLOAD_UNAVAILABLE means Chromium made none.
+typedef void (*WrenStartDownloadCallback)(void* context,
+                                          WrenResult result,
+                                          WrenDownloadID download);
+
+// Downloads `url`, http or https, whatever its type, as chrome.downloads does
+// for an extension. It is sent with the Profile's cookies, as if the user had
+// typed the URL, and then goes as any other download: Chromium saves it where
+// its settings say, asks first if they or an off-the-record Profile say so, and
+// warns about a dangerous file.
+//
+// `tab` is a tab of the Profile, which WrenDownloadState.tab then names and
+// whose window the save panel is over, or WREN_NO_TAB for none. The download
+// does not end with the tab. A site that asks for a password gets none.
+//
+// `callback` may be NULL. It is not called if this fails, or once the app
+// quits. As the answer to it, a download the save panel waits for has started.
+//
+// - WREN_ERROR_INVALID_ARGUMENT for NULL `profile`, or a URL that is not http
+//   or https.
+// - WREN_ERROR_TAB_UNAVAILABLE if `tab` is no open tab of this Profile.
+// - WREN_ERROR_NOT_ALLOWED for a URL the administrator's policy blocks
+//   (URLBlocklist), and inside on_popover.
+// - WREN_ERROR_CLOSED once the Profile has closed.
+WREN_API WrenResult Wren_StartDownload(WrenProfile* profile,
+                                       const char* url,
+                                       WrenTabID tab,
+                                       WrenStartDownloadCallback callback,
+                                       void* context);
+
 // --- The whole history ------------------------------------------------------
 
 typedef struct WrenDownloadHistoryState {

@@ -4,7 +4,7 @@
 
 ```text
 wren --version
-wren install [--manifest PATH] [--arch arm64|x64]
+wren install [--manifest PATH]
 wren bundle --executable PATH --manifest PATH --output PATH [--framework PATH] [--identity NAME] [--template PATH] [--incremental]
 wren bundle --dll PATH --manifest PATH --output PATH [--library PATH...] [--runtime PATH] [--identity CERT | --sign-command COMMAND] [--timestamp-url URL]
 wren notarize PATH --keychain-profile NAME
@@ -30,17 +30,17 @@ On Windows, in PowerShell:
 irm https://wrenbrowser.com/runtime/cli/install.ps1 | iex
 ```
 
-The installer downloads the latest release's `wren` for this machine (Apple silicon, Intel, or Windows x64) from `MultiboxLabs/wren-runtime`, verifies its checksum against `SHA256SUMS`, and places it in `~/.local/bin` on macOS or `%LOCALAPPDATA%\Programs\Wren` on Windows. Intel Macs and Windows have releases from 0.8.0.
+The installer downloads the latest release's `wren` for this machine (Apple silicon or Windows x64) from `MultiboxLabs/wren-runtime`, verifies its checksum against `SHA256SUMS`, and places it in `~/.local/bin` on macOS or `%LOCALAPPDATA%\Programs\Wren` on Windows. Windows has releases from 0.8.0.
 
 | Environment variable | Effect |
 | --- | --- |
-| `WREN_VERSION` | Install a specific release version (for example 0.8.0) instead of the latest |
+| `WREN_VERSION` | Install a specific release version (for example 0.9.0) instead of the latest |
 | `WREN_INSTALL_DIR` | Install into a custom directory instead of the default |
 | `WREN_RELEASES_URL` | Download releases from a custom mirror URL instead of GitHub |
 
 ## Release layout
 
-Each release has a package per target, `wren-runtime-<version>-<target>`: `mac-arm64` for Apple silicon Macs, `mac-x64` for Intel Macs, and `windows-x64`. Every package contains:
+Each release has a package per target, `wren-runtime-<version>-<target>`: `mac-arm64` for Apple silicon Macs and `windows-x64` for Windows on x64. Every package contains:
 
 | Path | Contents |
 | --- | --- |
@@ -73,22 +73,18 @@ The Windows package holds instead:
 
 Run `wren install` in your project directory beside `wren-app.json`:
 
-1. Reads the `"wren"` version from `wren-app.json` (for example `"0.8.0"`).
+1. Reads the `"wren"` version from `wren-app.json` (for example `"0.9.0"`).
 2. Downloads this machine's package of that release and verifies it against `SHA256SUMS`, if it is not cached locally yet.
 3. Extracts it into `~/.wren/runtimes/<version>/<target>` (or `$WREN_RUNTIMES/<version>/<target>` if set, useful for CI caches; `%USERPROFILE%\.wren\runtimes` on Windows).
 4. Links `.wren/runtime` in your project to that package (a symlink on macOS, a junction on Windows, which needs no Developer Mode) and ensures `.wren` is gitignored.
-
-On a Mac, `wren install --arch x64` (or `--arch arm64`) also installs the other Mac's package and links it as `.wren/runtime-mac-x64` (or `.wren/runtime-mac-arm64`), so a project can build its app for both. `wren bundle` takes the framework matching the executable's architecture.
 
 No GitHub login is required. If `GH_TOKEN`, `GITHUB_TOKEN`, or `gh` CLI authentication is available, `wren install` uses it to avoid GitHub's 60 requests/hour unauthenticated rate limit.
 
 Point your build files at `.wren/runtime/wren-swift` (`Package.swift`), `.wren/runtime/wren-rust` (`Cargo.toml`), or `-I .wren/runtime/include -F .wren/runtime` (C/Objective-C; on Windows, `-I .wren/runtime/include` and `.wren/runtime/lib/chrome.dll.lib`). To switch releases, update `"wren"` in `wren-app.json` and run `wren install` again.
 
-To build an Intel Mac app on an Apple silicon Mac, run `wren install --arch x64`, then build for `x86_64`: `rustup target add x86_64-apple-darwin` and `cargo build --target x86_64-apple-darwin` for Rust (the `wren` crate links the package at `.wren/runtime-mac-x64` when it builds for `x86_64`), or `swift build --triple x86_64-apple-macosx13.0` for Swift. `wren bundle` then takes the Intel framework for the Intel executable. An Intel Mac app runs under Rosetta on Apple silicon.
-
 ## `wren bundle`
 
-On macOS, `wren bundle` makes a `.app` from your executable; on Windows, an app folder from your DLL ([Bundling on Windows](#bundling-on-windows)).
+On macOS, `wren bundle` builds a `.app` bundle from your executable. On Windows, it builds an app folder from your DLL (see [Bundling on Windows](#bundling-on-windows)).
 
 Compiling with `swift build` or `cargo build` produces a bare executable, which cannot launch standalone because it loads `Wren Framework.framework` from `../Frameworks` and requires Chromium's helper apps and valid macOS code signatures. `wren bundle` assembles and signs the complete `.app`:
 
@@ -104,7 +100,7 @@ wren bundle \
 | `--executable PATH` | Compiled app binary (required) |
 | `--manifest PATH` | Path to `wren-app.json` (required) |
 | `--output PATH` | Destination `.app` path; replaced if it already exists (required) |
-| `--framework PATH` | Custom `Wren Framework.framework` path (defaults to the linked release's for the executable's architecture, `.wren/runtime` or `.wren/runtime-mac-x64`/`-mac-arm64`, when the manifest names a release, else the one in the release `wren` came from) |
+| `--framework PATH` | Custom `Wren Framework.framework` path (by default, resolved from `.wren/runtime` when `"wren"` is set in the manifest, or from the release containing `wren`) |
 | `--identity NAME` | `codesign` signing identity (defaults to `-` for ad hoc signing) |
 | `--template PATH` | Custom Chromium app template folder (defaults to the release's `app-template/`) |
 | `--incremental` | Fast dev rebuild: reuses the existing bundle when only the executable or resources changed (ad hoc only) |
@@ -163,50 +159,50 @@ Relative paths in `wren-app.json` resolve from the manifest's directory:
   "infoPlist": {
     "SUFeedURL": "https://example.com/appcast.xml"
   },
-  "wren": "0.8.0"
+  "wren": "0.9.0"
 }
 ```
 
 | Field | Required | Description |
 | --- | --- | --- |
 | `name` | Yes | Executable name and `CFBundleName` (cannot end in `" Helper"` or `")"`) |
-| `bundleId` | Yes | Reverse-DNS bundle ID (Chromium helper IDs derive from this). On Windows, it names the app's registry key and crash reports' folder, and is its AppUserModelID unless `appUserModelId` is given |
+| `bundleId` | Yes | Reverse-DNS bundle ID (Chromium helper IDs derive from this). On Windows, it names the app's registry key and crash reports folder, and acts as the default AppUserModelID unless `appUserModelId` is set |
 | `displayName` | No | User-visible app name (defaults to `name`) |
-| `version` | No | `CFBundleShortVersionString`, and the product version on Windows (defaults to `"1.0"`) |
-| `build` | No | `CFBundleVersion`, and the file version on Windows (defaults to `version`) |
-| `icon` | No | The app's icon: one path for every platform, or `{ "mac": ..., "windows": ... }` (see [App icons](#app-icons)) |
-| `copyright` | No | `NSHumanReadableCopyright`, and the copyright on Windows |
-| `company` | No | Windows only: the company name in the executable's version information, and the folder the app's registry key, crash reports and policies go under |
-| `description` | No | What the app is, in a sentence, which Windows shows in Default Apps |
-| `appUserModelId` | No | Windows only: the app's AppUserModelID, for an installer whose shortcuts already carry another (defaults to `bundleId`; at most 128 characters, no spaces) |
+| `version` | No | `CFBundleShortVersionString` on macOS, product version on Windows (defaults to `"1.0"`) |
+| `build` | No | `CFBundleVersion` on macOS, file version on Windows (defaults to `version`) |
+| `icon` | No | App icon: a single path for all platforms, or `{ "mac": ..., "windows": ... }` (see [App icons](#app-icons)) |
+| `copyright` | No | `NSHumanReadableCopyright` on macOS, copyright string on Windows |
+| `company` | No | Windows only: company name in the executable's version info, and the parent folder for the app's registry key, crash reports, and policies |
+| `description` | No | One-sentence app description shown in Windows Default Apps |
+| `appUserModelId` | No | Windows only: custom AppUserModelID for installers whose shortcuts already use a specific ID (defaults to `bundleId`; up to 128 characters, no spaces) |
 | `urlSchemes` | No | URL schemes the system can route to your app (see below) |
 | `documentTypes` | No | File types your app can open (see below) |
 | `importedTypes`, `exportedTypes` | No | Custom Uniform Type Identifier declarations (see below) |
 | `usageDescriptions` | No | Custom macOS permission prompt strings (keys must end in `UsageDescription`) |
 | `entitlements` | No | Override Chrome's default app entitlements (array of keys or key-value object) |
 | `provisioningProfile` | No | `.provisionprofile` path for restricted Apple entitlements |
-| `resources` | No | Files or folders copied into `Contents/Resources`, or beside the executable on Windows |
+| `resources` | No | Files or folders copied into `Contents/Resources` on macOS, or beside the executable on Windows |
 | `frameworks` | No | Extra frameworks (such as `Sparkle.framework`) copied into `Contents/Frameworks` and signed |
 | `infoPlist` | No | Additional `Info.plist` keys (cannot override keys managed by other manifest fields) |
 | `wren` | No | Wren Runtime release version used by `wren install` and `wren bundle` |
 
-On Windows, `wren bundle` uses `name`, `displayName`, `bundleId`, `version`, `build`, `copyright`, `company`, `description`, `appUserModelId`, `icon`, `urlSchemes`, `documentTypes`, `importedTypes`, `exportedTypes`, `resources`, and `wren`; the other fields are macOS's.
+On Windows, `wren bundle` reads `name`, `displayName`, `bundleId`, `version`, `build`, `copyright`, `company`, `description`, `appUserModelId`, `icon`, `urlSchemes`, `documentTypes`, `importedTypes`, `exportedTypes`, `resources`, and `wren`; all other fields are macOS-only.
 
-On Windows, the app's names stay put when its display name changes:
+Windows registry and storage paths are keyed by `bundleId` and `name` so they stay stable if `displayName` changes:
 
-- Its registry key is `HKEY_CURRENT_USER\Software\<company>\<bundleId>`, and its crash reports go in `%LOCALAPPDATA%\<company>\<bundleId>\User Data` (without `company`, `Software\<bundleId>` and `%LOCALAPPDATA%\<bundleId>`). A variant of your app that keeps its own data, such as a development channel, needs its own `bundleId`, as on macOS.
-- Administrators set its policies under `SOFTWARE\Policies\<company>\<name>` in `HKEY_LOCAL_MACHINE` or `HKEY_CURRENT_USER`: a name they can type, which every channel of the app reads, as Chrome's channels read one key.
-- Every window of the app has its AppUserModelID, `appUserModelId` or `bundleId`, which your installer's shortcuts should carry so the taskbar shows them as one app.
+- **Registry and crash reports:** Stored at `HKEY_CURRENT_USER\Software\<company>\<bundleId>` and `%LOCALAPPDATA%\<company>\<bundleId>\User Data` (omitting `<company>\` if `company` is unset). Separate release channels or side-by-side variants need distinct `bundleId` values, just like on macOS.
+- **Enterprise policies:** Read from `SOFTWARE\Policies\<company>\<name>` in `HKEY_LOCAL_MACHINE` or `HKEY_CURRENT_USER`, giving administrators a stable policy path shared across channels (matching Chrome).
+- **Taskbar grouping:** Every app window receives the app's AppUserModelID (`appUserModelId`, or `bundleId` by default). Set the same AppUserModelID on your installer's Start Menu and desktop shortcuts so Windows groups them under one taskbar icon and Jump List.
 
 ### URL schemes and file types
 
 - `urlSchemes`: Strings are grouped into a single URL type named `<bundleId>.url`. Objects (`{ "name", "schemes" }`) create named URL types (browsers need `["http", "https"]` to be selectable as the default browser). Each scheme may appear once.
-- `documentTypes`: Strings register a UTI as `"Viewer"`. Objects accept `{ "types", "name"?, "role"? }` where `role` is `"Viewer"` (default), `"Editor"`, `"Shell"`, or `"None"`. On Windows, a type's file extensions come from its `importedTypes` or `exportedTypes` declaration, or for common types (`public.html`, `public.xhtml`, `com.adobe.pdf`, `public.svg-image`, `org.webmproject.webp`, `public.plain-text`, images, audio and video) from `wren bundle`'s own list. `wren bundle` warns of a type with neither, which Windows won't offer your app for, and leaves out types whose role is `"None"`.
+- `documentTypes`: Strings register a UTI as `"Viewer"`. Objects accept `{ "types", "name"?, "role"? }` where `role` is `"Viewer"` (default), `"Editor"`, `"Shell"`, or `"None"`. On Windows, file extensions come from matching `importedTypes`/`exportedTypes` entries or from `wren bundle`'s built-in table for common UTIs (`public.html`, `public.xhtml`, `com.adobe.pdf`, `public.svg-image`, `org.webmproject.webp`, `public.plain-text`, and common image, audio, and video types). `wren bundle` warns on unrecognized UTIs (which Windows will not associate with your app) and skips entries with role `"None"`.
 - `importedTypes` / `exportedTypes`: Declare UTIs macOS does not know built-in (`{ "identifier", "conformsTo", "description"?, "extensions"?, "mimeTypes"? }`). A UTI cannot be both imported and exported.
 
 ### App icons
 
-`icon` is one path for every platform, or an object naming each platform's: `{ "mac": "AppIcon.icon", "windows": "AppIcon.png" }`. A platform the object leaves out keeps Chromium's icon. An Icon Composer `.icon` is macOS's alone, so a single `.icon` leaves Windows with Chromium's icon, and `wren bundle` says so.
+Set `icon` to a single path for all platforms, or to a per-platform object such as `{ "mac": "AppIcon.icon", "windows": "AppIcon.png" }`. Any platform omitted from the object keeps Chromium's default icon. Because Icon Composer `.icon` bundles are macOS-only, specifying a single `.icon` path leaves Windows with Chromium's icon (`wren bundle` prints a warning when that happens).
 
 On macOS:
 
@@ -215,7 +211,7 @@ On macOS:
 
 In both cases, the icon is also applied to Chromium's Alerts helper so alert-style notifications show your app's icon. Compiled icons are cached (up to 16 entries) in `~/Library/Caches/dev.multibox.wren-runtime.cli/icons`.
 
-On Windows, the icon is a `.ico`, used as it is, or a square PNG, which `wren bundle` scales to Windows' icon sizes from 8 to 256 pixels. It goes into the app's executable, where Explorer, the taskbar, jump lists, and the windows Chromium opens (such as Picture in Picture) find it. Your own windows show it by loading the executable's `IDR_MAINFRAME` icon (`LoadImageW` with the executable's module).
+On Windows, provide either a `.ico` file (embedded as-is) or a square PNG (scaled by `wren bundle` into standard Windows icon sizes from 8 to 256 pixels). The icon is stamped into your app's executable for File Explorer, the taskbar, Jump Lists, and Chromium-owned windows like Picture-in-Picture. Your own Win32 windows can reuse it by loading the executable's `IDR_MAINFRAME` icon via `LoadImageW`.
 
 ### Inside the bundle
 
@@ -246,7 +242,7 @@ Entitlements outside `com.apple.security.*` (such as keychain access groups, or 
 
 ## Bundling on Windows
 
-On Windows, your app is a DLL exporting `WrenAppMain` (`wren::app_main!` in Rust). `wren bundle --dll` makes the folder your users run:
+On Windows, your app compiles as a DLL exporting `WrenAppMain` (`wren::app_main!` in Rust). `wren bundle --dll` assembles the runnable application folder:
 
 ```powershell
 wren bundle --dll target\release\my_browser.dll --manifest wren-app.json --output MyBrowser
@@ -254,59 +250,58 @@ wren bundle --dll target\release\my_browser.dll --manifest wren-app.json --outpu
 
 | Flag | Description |
 | --- | --- |
-| `--dll PATH` | Your app's DLL (required) |
+| `--dll PATH` | Your app's compiled DLL (required) |
 | `--manifest PATH` | Path to `wren-app.json` (required) |
-| `--output PATH` | The folder to make; replaced if it already exists (required) |
-| `--library PATH` | Another DLL your DLL loads, put beside it; repeatable |
-| `--runtime PATH` | Wren Runtime's `runtime/` folder (defaults to `.wren/runtime`'s when the manifest names a release, else that of the release `wren` came from) |
-| `--icon-out PATH` | Also write the app's icon to this path as a `.ico`, for your installer |
-| `--identity CERT` | Sign with this certificate from your certificate store, by SHA-1 thumbprint or subject name, using `signtool` |
-| `--sign-command COMMAND` | Or sign with your own command, run by `cmd.exe`: `{files}` is every file to sign, quoted, and `{file}` runs it once for each |
-| `--timestamp-url URL` | The RFC 3161 timestamp server for `signtool` (DigiCert's unless given) |
+| `--output PATH` | Destination app folder; replaced if it already exists (required) |
+| `--library PATH` | Extra DLL loaded by your app, copied beside it (repeatable) |
+| `--runtime PATH` | Custom Wren Runtime `runtime/` folder (defaults to `.wren/runtime/runtime` when `"wren"` is set in the manifest, or the release containing `wren`) |
+| `--icon-out PATH` | Also export the app's `.ico` file to this path (for installers) |
+| `--identity CERT` | Sign with a certificate from the Windows certificate store (SHA-1 thumbprint or subject name) via `signtool` |
+| `--sign-command COMMAND` | Sign with a custom command run via `cmd.exe`: `{files}` expands to all quoted files at once; `{file}` invokes the command once per file |
+| `--timestamp-url URL` | RFC 3161 timestamp server URL for `signtool` (defaults to DigiCert) |
 
-The folder holds `<name>.exe`, your DLL, Wren Runtime's files, and your manifest's `resources`. The executable is Wren Runtime's, renamed for your app, with your `displayName`, `company`, `version`, `build`, `copyright`, and icon written into it, which Explorer's file properties and Task Manager show. `notification_helper.exe`, which Windows starts when someone clicks one of your app's notifications, is stamped the same way, and `<name>.png` is your icon as an image, which Windows shows on your notifications. A `resources` entry can't be named `<name>.png`.
+The output folder contains `<name>.exe`, your DLL, Wren Runtime's runtime files, and any manifest `resources`. `<name>.exe` is Wren Runtime's host executable stamped with your `displayName`, `company`, `version`, `build`, `copyright`, and icon (visible in File Explorer properties and Task Manager). `notification_helper.exe` (launched by Windows when a user clicks a notification) is stamped the same way, and `<name>.png` stores your icon for Windows notifications. Do not name any `resources` entry `<name>.png`.
 
-Without `--identity` or `--sign-command`, the folder is unsigned, as an ad hoc macOS bundle is for local use. Signing signs every executable and DLL in the folder that has no valid signature yet, after everything is in place (Microsoft's own signed DLLs keep their signature). `--identity` needs `signtool` from the Windows SDK. A cloud or hardware signing service fits `--sign-command`, for example `--sign-command "my-signer sign {files}"`.
+Omitting both `--identity` and `--sign-command` leaves the folder unsigned for local development. When signing is enabled, `wren bundle` signs every unsigned `.exe` and `.dll` in the output folder after assembly (leaving Microsoft-signed DLLs untouched). `--identity` requires `signtool` from the Windows SDK; use `--sign-command` for cloud or hardware signing services (for example, `--sign-command "my-signer sign {files}"`).
 
 ### Installers and the sandbox's read access
 
-`wren bundle` makes a folder, not an installer. Ship the folder as a zip, or wrap it in the installer of your choice (Velopack, Inno Setup, WiX, MSIX), which also registers the app with Windows ([Registering with Windows](#registering-with-windows)).
+`wren bundle` produces an app folder rather than an installer. Distribute it as a zip archive or wrap it in an installer (such as Velopack, Inno Setup, WiX, or MSIX), which should also register the app with Windows (see [Registering with Windows](#registering-with-windows)).
 
-An installer that takes its icon as a `.ico`, such as Velopack's `vpk pack --icon`, can have the app's own: `wren bundle --icon-out build\MyBrowser.ico` writes the icon it puts in the executable, made from your manifest's PNG, or your manifest's `.ico` unchanged. Put it outside the `--output` folder, unless you want to ship it with the app.
+If your installer requires a standalone `.ico` file (such as Velopack's `vpk pack --icon`), pass `--icon-out build\MyBrowser.ico` to `wren bundle` to export the same icon embedded in the executable (generated from your PNG or copied from your `.ico`). Write it outside `--output` unless you want to ship the `.ico` file inside the app folder.
 
-Chromium runs some of its processes, such as the network service and the one that plays protected media, in AppContainer sandboxes, which can read the app's folder only if the folder grants two capabilities, `chromeInstallFiles` and `lpacChromeInstallFiles`, read and execute. Chrome's installer grants them, and `wren bundle` grants them on the folder it makes. Files copied, unzipped, or installed elsewhere take their new folder's access instead:
+Chromium runs some child processes (including the network service and protected-media playback) inside Windows AppContainer sandboxes. Those sandboxes require read-and-execute permissions on the app folder for two capability SIDs: `chromeInstallFiles` and `lpacChromeInstallFiles`. `wren bundle` sets these permissions on its output folder, but copying, unzipping, or installing the files to another directory inherits the destination folder's ACLs instead:
 
-- **Program Files:** grants every AppContainer read and execute already, so an installer that puts the app there needs to do nothing.
-- **A folder of the user's own** (an app unzipped into Downloads, or installed under `%LOCALAPPDATA%\Programs`): at startup, the app checks whether the sandbox can read its folder, and grants the two capabilities on it if not. It does so only on a folder that is the app's own, never on a drive's root or a folder shared with other files (Downloads, Desktop, Documents, the temp folder), nor on a network or read-only drive.
-- **Anywhere else, or in an installer:** grant both yourself, for example `icacls "<folder>" /grant "*S-1-15-3-1024-3424233489-972189580-2057154623-747635277-1604371224-316187997-3786583170-1043257646:(OI)(CI)(RX)" "*S-1-15-3-1024-2302894289-466761758-1166120688-1039016420-2430351297-4240214049-4028510897-3317428798:(OI)(CI)(RX)"`.
+- **Program Files:** Already grants read-and-execute access to AppContainers, so installers targeting Program Files need no extra ACL steps.
+- **Dedicated user-owned folders** (such as an unzipped folder in Downloads or `%LOCALAPPDATA%\Programs\<App>`): At startup, the app detects missing sandbox access and automatically grants both capabilities on its own folder. It skips drive roots, shared folders (Downloads, Desktop, Documents, Temp), network drives, and read-only volumes.
+- **Custom locations or explicit installer ACLs:** Grant both capability SIDs directly with `icacls`: `icacls "<folder>" /grant "*S-1-15-3-1024-3424233489-972189580-2057154623-747635277-1604371224-316187997-3786583170-1043257646:(OI)(CI)(RX)" "*S-1-15-3-1024-2302894289-466761758-1166120688-1039016420-2430351297-4240214049-4028510897-3317428798:(OI)(CI)(RX)"`
 
-If the sandbox can't read the folder, Chromium runs the network service unsandboxed and protected media fails to play, and the app logs why.
+Without sandbox read access, Chromium falls back to an unsandboxed network service, protected media playback fails, and the app logs the missing permissions.
 
 ### Registering with Windows
 
-Windows offers an app for links and files only once the app is registered: Default Apps, Open With, and Windows' list of browsers read the registration, not the app's folder. Your installer registers the app on install and on each update, and removes the registration on uninstall. Wren Runtime writes it from your manifest, and nothing of Chromium's own schemes and file types:
+Windows exposes an app in Default Apps, Open With, and the browser picker only after it is registered in the Windows Registry. Run registration during install and updates, and unregister during uninstall. Wren Runtime writes registration entries strictly from your `wren-app.json` (never Chromium's defaults):
 
-- Your app's name, description and icon, as Default Apps shows them.
-- Each scheme in `urlSchemes`, and each extension of your `documentTypes` (see [URL schemes and file types](#url-schemes-and-file-types)). A scheme no other program opens becomes your app's; one another program opens stays theirs until the user chooses your app in Settings.
-- For a browser, an app whose `urlSchemes` has `http` and `https`, an entry in Windows' list of browsers, which `setDefaultBrowser` then opens Windows' Settings at. Any other app can't be made the default browser, and `setDefaultBrowser` answers not allowed.
-- Your app's notifications: the name and icon Windows shows them with, and `notification_helper.exe` as what Windows starts when one is clicked. No shortcut is needed for them, so your installer's shortcuts are its own.
-  - A click reaches the page while the app runs, and after it quits, from Windows' notification center. Windows starts your executable with no arguments of yours, so the app that gets the click uses the data folder it picks when started with none.
-  - Until the app is registered, as when it runs straight from its folder, its notifications are Chromium's own popups, which go when the app quits.
-  - Windows reads the name and icon the first time your app shows a notification and keeps them, so register before the app first runs. A changed icon may not show at once.
+- **App identity:** Your app's display name, description, and icon as shown in Default Apps.
+- **URL schemes and file associations:** Every scheme in `urlSchemes` and every file extension mapped from `documentTypes` (see [URL schemes and file types](#url-schemes-and-file-types)). Unclaimed schemes default to your app immediately; schemes already owned by another app stay with that app until the user switches in Settings.
+- **Default browser eligibility:** Apps declaring both `http` and `https` in `urlSchemes` register in Windows' list of web browsers so `setDefaultBrowser` opens Windows Default Apps directly to your app. Apps without both schemes cannot be set as the default browser (`setDefaultBrowser` returns `.notAllowed`).
+- **Native Windows notifications:** Registers your app's name, icon, and `notification_helper.exe` as the COM activator for notification clicks without needing a Start Menu shortcut.
+  - Clicking a notification delivers the event to the page both while your app is running and after it has quit (Windows launches your executable with no custom arguments, so it uses your default data directory).
+  - Unregistered apps (such as running straight from an unzipped folder) fall back to Chromium's own popup notifications, which disappear when the app quits.
+  - Windows caches notification name and icon metadata on the first notification, so register before first launch. Icon changes may take time to refresh.
 
-An app installed under Program Files is registered for every user, which needs an administrator's rights; an app installed anywhere else is registered for the user who runs the installer.
+Apps installed under Program Files register machine-wide (requiring administrator privileges); apps installed elsewhere register for the current user only.
 
-There are two ways to register:
+You can invoke registration in two ways:
 
-- **From your app's code,** for an installer that runs the app's own hooks, such as Velopack: call `Wren_WindowsRegisterApp` or `Wren_WindowsUnregisterApp` (Rust: `wren::windows::register_app` and `unregister_app`) from `WrenAppMain` before `Wren_Main`, and return without starting the app. Both return at once, with no window, and are refused once `Wren_Main` has started.
-- **From a command,** for an installer that runs programs, such as Inno Setup or WiX: run the app's executable with `--wren-register-app`, or `--wren-unregister-app` (`--wren-unregister-app=state` also deletes the app's registry key, for an uninstall that deletes its data too). The executable does it without loading your DLL, opens no window, and exits with 0 on success, or the `WrenResult` that says why not.
+- **From native code** (for installers that invoke hooks inside your app binary, such as Velopack): Call `Wren_WindowsRegisterApp` or `Wren_WindowsUnregisterApp` (Rust: `wren::windows::register_app` and `unregister_app`) inside `WrenAppMain` before calling `Wren_Main`, then return immediately without starting the app. Both fail if called after `Wren_Main` starts.
+- **From the command line** (for installers like Inno Setup or WiX): Run `<name>.exe --wren-register-app` or `<name>.exe --wren-unregister-app` (pass `--wren-unregister-app=state` on uninstall to also delete the app's registry key). The host executable handles these flags without loading your DLL or opening a window, exiting 0 on success or with the corresponding `WrenResult` code on failure.
 
-A Velopack hook, in C, where `RunApp` is your app's own call to `Wren_Main`:
+Example Velopack hook in C (where `RunApp` calls `Wren_Main`):
 
 ```c
-// Whether this launch is one of Velopack's hooks, which it then handles.
-// Velopack goes on whatever a hook returns, so the results are only worth
-// logging.
+// Handle Velopack install/update/uninstall hooks before starting the browser.
+// Velopack ignores hook return values, so log errors if you need diagnostics.
 static bool HandleVelopackHook(void) {
   int count = 0;
   wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &count);
@@ -330,7 +325,7 @@ __declspec(dllexport) WrenExitStatus WrenAppMain(void) {
 }
 ```
 
-The same with Inno Setup:
+Equivalent Inno Setup configuration:
 
 ```ini
 [Icons]
@@ -343,11 +338,15 @@ Filename: "{app}\MyBrowser.exe"; Parameters: "--wren-register-app"; Flags: runhi
 Filename: "{app}\MyBrowser.exe"; Parameters: "--wren-unregister-app=state"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterMyBrowser"
 ```
 
-Give your shortcuts the app's AppUserModelID, so the taskbar shows the shortcut and the app's windows as one app with one Jump List: Velopack's `vpk pack --aumid`, or Inno Setup's `AppUserModelID`, as above.
+Always assign your app's AppUserModelID to shortcuts (Velopack `vpk pack --aumid`, or Inno Setup `AppUserModelID` as shown above) so Windows merges pinned shortcuts, running windows, and Jump Lists under a single taskbar entry.
 
 ### The C runtime
 
-Wren Runtime's own files need nothing beyond Windows. A Rust DLL built with the defaults, or a C or C++ DLL built with `/MD`, needs Microsoft's Visual C++ runtime (`vcruntime140.dll`), which not every Windows PC has. Either link it into your DLL (Rust: `-C target-feature=+crt-static`, as in [Getting started](getting-started.md#the-rust-app-on-windows); C or C++: `/MT`), or put Microsoft's redistributable DLLs beside it with `--library`, or have your installer install the Visual C++ Redistributable.
+Wren Runtime's own binaries require no extra runtime downloads beyond standard Windows components. However, a Rust DLL built with default flags (or a C/C++ DLL built with `/MD`) dynamically links against Microsoft's Visual C++ runtime (`vcruntime140.dll`), which is not preinstalled on every Windows PC. Choose one of three options:
+
+- **Link statically (recommended):** Add `-C target-feature=+crt-static` in `.cargo/config.toml` for Rust (see [Getting started](getting-started.md#the-rust-app-on-windows)), or compile with `/MT` in C/C++.
+- **Bundle the runtime DLLs:** Pass Microsoft's redistributable DLLs via `--library`.
+- **Use an installer prerequisite:** Install the Microsoft Visual C++ Redistributable during setup.
 
 ## `wren notarize`
 
@@ -404,8 +403,7 @@ wren extension-id Blocker.crx
 
 ## Shipping notes
 
-- **Intel apps (Experimental):** The `mac-x64` package is experimental, and macOS opens a `mac-x64` app only on an Intel Mac. Ship the `mac-arm64` build for Apple silicon. To let an Intel app run under Rosetta too, add `"LSRequiresNativeExecution": false` to `infoPlist`; Chromium doesn't support Rosetta, so the app may behave unexpectedly there, and it offers no FairPlay.
 - **Bundle size:** Each app carries its own copy of Wren Runtime: about 360 MB on macOS and 430 MB on Windows.
 - **Terminal vs. Finder launch (macOS):** Running the binary directly from a terminal attributes macOS permission prompts and notifications to your terminal app; launch with `open MyBrowser.app` or Finder to test prompts under your app's name.
-- **Open-source notices:** Ship the four open-source notice files from the release's `LICENSES/` directory (`Chromium.txt`, `third-party.txt`, `credits.html`, and `Source.txt`) with your app (for example in `Contents/Resources` on macOS, or a folder beside the executable on Windows) and link them from your About dialog.
-- **Not yet supported by the CLI:** Creating `.dmg` disk images or Windows installers, universal (Apple silicon and Intel) Mac apps, and Linux.
+- **Attribution and notices:** Distributed apps must credit **Wren Runtime** with a link to `https://github.com/MultiboxLabs/wren-runtime` in both the app's About dialog or legal notices and its public website, download page, store listing, or README, and ship the five notice files from the release's `LICENSES/` directory (`Wren.txt`, `Chromium.txt`, `third-party.txt`, `credits.html`, and `Source.txt`) with the app (for example in `Contents/Resources` on macOS, or a folder beside the executable on Windows) linked from the About dialog.
+- **Not yet supported by the CLI:** Creating `.dmg` disk images or Windows installers, Intel Macs, and Linux.

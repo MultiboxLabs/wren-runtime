@@ -1,6 +1,6 @@
 # Menus, commands, keyboard, and clipboard
 
-Wren Runtime gives you data-driven APIs for the application menu bar, Dock / taskbar Jump List menu, page and app context menus, Chromium's 65 built-in commands, keyboard shortcuts, raw page key events, and the system clipboard.
+Wren Runtime gives you data-driven APIs for the application menu bar, Dock / taskbar Jump List menu, page and app context menus, Chromium's 64 built-in commands, keyboard shortcuts, raw page key events, and the system clipboard.
 
 ## Main menu and Dock / Jump List menu
 
@@ -24,14 +24,14 @@ One context menu can be open at a time across the app. There are two kinds:
 
 ### 1. Page context menus (`on_context_menu`)
 
-Before Chromium opens a right-click menu on a tab or web view, it calls `contextMenu(request)`. `request` includes where it was clicked (`point`), what was clicked (`linkURL`, `srcURL`, `pageURL`, `selectedText`, `media`, `editable`), and every item Chromium built (`items`).
+Before Chromium opens a right-click menu on a tab or web view, it calls `contextMenu(request)`. `request` includes where the menu opens (`point` in the page, `containerPoint` / `container_point` in the view that shows it), what was clicked (`linkURL`, `srcURL`, `pageURL`, `selectedText`, `media`, `editable`), and every item Chromium built (`items`).
 
 Return:
 
 - `.chromium`: Show Chromium's built-in context menu.
 - `.app`: Take ownership. You can then either:
   - **Customize and show natively:** Build a `[MenuItem]` mixing `.page(name:label:enabled:)` (referencing Chromium's items by name, or start from `request.pageItems`), `.item(...)`, `.submenu(...)`, and `.separator`, then call `try request.menu.show(items) { choice in ... }`. Chromium runs its own `.page` items automatically and reports your `.item` IDs in `choice`.
-  - **Draw your own UI (native or HTML):** Read items and icons via `request.menu.read()` and `request.menu.iconPNG(name)`, run the chosen Chromium item with `try request.menu.run(name)`, and dismiss with `try request.menu.close()`. Watch `.contextMenu` changes in case Chromium updates an item or closes the menu.
+  - **Draw your own UI (native or HTML):** Read items and icons via `request.menu.read()` and `request.menu.iconPNG(name)`, run the chosen Chromium item with `try request.menu.run(name)`, and dismiss with `try request.menu.close()`. Watch `.contextMenu` changes in case Chromium updates an item or closes the menu. Position your menu at `containerPoint` (`container_point`), which works consistently for mouse, touch, and keyboard triggers and accounts for docked DevTools. It is relative to the hosting web view when the tab is inside `<wren-view>` (in CSS pixels, unless that web view is zoomed), or relative to the tab's native view otherwise.
 - `.none`: Suppress the context menu.
 
 ### 2. App context menus
@@ -40,10 +40,15 @@ Show a native context menu anywhere in your own UI (such as a tab strip or sideb
 
 ## Chromium commands
 
-Chromium exposes 65 built-in browser commands in `ChromiumCommand` (`WrenCommands.h`), covering navigation (back, forward, reload, stop), tabs and windows (new/close/reopen/duplicate/pin/mute tab, tab selection, groups), find and zoom, DevTools, printing and saving, and Chrome pages such as History, Downloads, Bookmarks, Extensions, Settings, and Passwords.
+Chromium exposes 64 built-in browser commands in `ChromiumCommand` (`WrenCommands.h`), covering navigation (back, forward, reload, stop), tabs and windows (new/close/reopen/duplicate/pin/mute tab, tab selection, groups), find and zoom, DevTools, printing and saving, and Chrome pages such as History, Downloads, Bookmarks, Extensions, Settings, and Passwords.
 
 - Run any command on a Browser with `try browser.runChromiumCommand(.forceReload)` / `browser.run_chromium_command(ChromiumCommand::ForceReload)?`.
 - Check whether it is currently enabled with `browser.isChromiumCommandEnabled(cmd)` / `browser.is_chromium_command_enabled(cmd)` (also tracked automatically for `.chromium` menu items).
+- Look up Chrome's localized label for a command with `WrenApp.chromiumCommandLabel(cmd)` / `mt.chromium_command_label(cmd)`, and for a standard menu action with `WrenApp.menuRoleLabel(role)` / `mt.menu_role_label(role)`. These return the same localized strings that unlabeled main menu items display, which is especially useful for command palettes, shortcut sheets, and custom menus on Windows (where there is no native menu bar).
+  - Localized strings can change between releases and differ between macOS and Windows, so never compare or match against them in code.
+  - Some commands have no built-in Chrome label and return an empty string (selecting a tab by index or the last tab, moving a tab, and opening page passwords; on Windows, Find Next, Find Previous, Select Next Tab, and Select Previous Tab as well). Provide your own labels for these.
+  - Platform-specific roles that do not exist on Windows (such as `hide`) also return an empty string; see `WrenMenus.h`.
+  - Labels are static (for example, `"Pin Tab"` does not change to `"Unpin Tab"` when pinned, and `"Close Tabs to the Right"` assumes a horizontal tab strip). Supply your own text when your UI differs.
 
 ## Keyboard shortcuts
 
@@ -95,10 +100,10 @@ mt.set_shortcuts(&shortcuts)?;
 
 ### Raw page key events (`on_key`)
 
-For cases a static shortcut list cannot express (such as chorded keys or holding a modifier), implement `key(event)`:
+For key handling that a static shortcut list cannot express (such as key chords or modifier-hold gestures), implement `key(event)`:
 
-- Fires for every key in every tab and web view, twice per key: first with `event.beforePage` true (after `.beforePage` shortcuts), and if not taken, again with it false (with `event.usedByPage`, before `.afterPage` shortcuts).
-- Return `.take` to take the key, or `.pass` to let it continue.
+- Fires twice for each key event in a tab or web view: first with `event.beforePage == true` (after `.beforePage` shortcuts), and if not consumed, a second time with `event.beforePage == false` (carrying `event.usedByPage`, just before `.afterPage` shortcuts).
+- Return `.take` to consume the key event, or `.pass` to let it continue.
 
 ## Clipboard
 

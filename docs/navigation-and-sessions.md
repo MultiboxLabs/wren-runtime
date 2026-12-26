@@ -7,13 +7,50 @@ Wren Runtime gives you direct control over tab navigation, lets you intercept na
 | Action | Swift | Rust |
 | --- | --- | --- |
 | Navigate to URL | `tab.navigate(to: url)` | `tab.navigate(url)` |
+| Navigate in place of the current page | `tab.replacePage(with: url)` | `tab.replace_page(url)` |
 | Back / Forward | `tab.goBack()`, `tab.goForward()` | `tab.go_back()`, `tab.go_forward()` |
 | Reload | `tab.reload()` | `tab.reload()` |
 | Reload bypassing cache | `browser.runChromiumCommand(.forceReload)` | `browser.run_chromium_command(ChromiumCommand::ForceReload)` |
 | Stop loading | `tab.stop()` | `tab.stop()` |
 
+- `replacePage` behaves like `location.replace` in JavaScript: the new URL replaces the current entry in the tab's history, so clicking Back skips the previous page. If the target URL starts a download instead of loading a page, the tab stays unchanged.
 - Read `TabState.canGoBack`, `canGoForward`, `loading`, `showsLoading`, `loadProgress` (0 to 100), and `crash` (`none`, `crashed`, `killed`, `outOfMemory`).
 - Use `showsLoading` rather than `loading` to decide whether to show a spinner; like Chrome, it hides brief loading flashes on instant navigations and internal pages.
+
+## A tab's navigation history
+
+Call `tab.navigationHistory()` / `tab.navigation_history()` to read the tab's back/forward stack (oldest entry first) along with the index of the current page. This is the per-tab history Chrome displays when you press and hold the Back or Forward button, not the Profile's browsing history. Refresh it whenever a `.tab` change includes `TabFields.navigationHistory` or `.title`.
+
+**Swift**
+
+```swift
+let history = try tab.navigationHistory()
+let current = history.current ?? 0
+for entry in history.entries.prefix(current).reversed() {
+    print(entry.title, entry.url)
+}
+if let previous = history.entries.prefix(current).last {
+    try tab.goToNavigationEntry(previous.id)
+}
+```
+
+**Rust**
+
+```rust
+let history = tab.navigation_history()?;
+let current = history.current.unwrap_or(0);
+for entry in history.entries[..current].iter().rev() {
+    println!("{} {}", entry.title, entry.url);
+}
+if let Some(previous) = history.entries[..current].last() {
+    tab.go_to_navigation_entry(previous.id)?;
+}
+```
+
+- `openNavigationEntry(id, at:activate:)` duplicates the tab's full navigation stack into a new tab navigated to that entry, matching a Command-click in Chrome's Back/Forward menu (normal Browsers only).
+- `readNavigationEntryFavicon(id) { result in ... }` fetches an entry's favicon as PNG bytes (draw it at 16 points).
+- Entry IDs stay valid until the tab is discarded, restored, or evicts that entry; calling a stale ID returns `.navigationUnavailable`, so re-read `navigationHistory()` each time you open a Back/Forward menu.
+- Back and Forward skip entries added by scripts without a user gesture, matching Chrome. Those entries still appear in `navigationHistory()`, so `canGoBack` can be `false` even when earlier entries exist.
 
 ## Intercepting navigations (`on_navigation`)
 

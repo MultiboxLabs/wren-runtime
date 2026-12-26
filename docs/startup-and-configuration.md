@@ -93,8 +93,8 @@ startup.drm = true;
 
 What `drm` enables depends on the platform:
 
-- **macOS:** FairPlay Streaming on macOS 14.4 or later (H.264, HEVC Main and Main 10 with HDR metadata, Dolby Vision profiles 5 and 8, hardware-decoded AV1 on Macs that support it, AAC, AC-3, E-AC-3 / Dolby Atmos, and HLS `SAMPLE-AES` MPEG-TS and packed AAC). An Intel app that opts in to running under Rosetta on Apple silicon offers no FairPlay there, because macOS makes no FairPlay license requests for translated apps.
-- **Windows:** PlayReady on x64, at both of its security levels: software-secure (SL2000) on Windows 10 2004 or later, and hardware-secure (SL3000) on Windows 11 with a GPU that supports hardware-secure decryption, including platform AC-3 and E-AC-3 audio decoding. Dolby Vision is offered only at the hardware-secure level, and licenses are temporary at both (no `persistent-license` sessions).
+- **macOS:** FairPlay Streaming on macOS 14.4 or later (H.264, HEVC Main and Main 10 with HDR metadata, Dolby Vision profiles 5 and 8, hardware-decoded AV1 on Macs that support it, AAC, AC-3, E-AC-3 / Dolby Atmos, and HLS `SAMPLE-AES` MPEG-TS and packed AAC).
+- **Windows:** PlayReady on x64 at both security levels: software-secure (SL2000) on Windows 10 2004 or later, and hardware-secure (SL3000) on Windows 11 with a GPU that supports hardware-secure decryption, including platform AC-3 and E-AC-3 audio decoding. Dolby Vision is offered only at the hardware-secure level, and both levels support temporary license sessions only (no `persistent-license` sessions).
 
 On older OS versions or hardware that does not support these capabilities, pages are not offered DRM and fall back to unprotected playback if the site provides it.
 
@@ -106,15 +106,15 @@ On older OS versions or hardware that does not support these capabilities, pages
 
 ## Passkeys and Sign in with Apple (macOS)
 
-Both need the `com.apple.developer.web-browser.public-key-credential` entitlement, which Apple grants to web browsers on request ([Apple's request form](https://developer.apple.com/contact/request/macos-browsers-passkeys/), for organization accounts). It is a restricted entitlement, so your app needs a provisioning profile that grants it and a real signing identity; see [Provisioning profiles](wren-cli.md#provisioning-profiles). An ad hoc build leaves the entitlement out, and macOS kills an ad hoc app that carries it.
+Both features require Apple's restricted `com.apple.developer.web-browser.public-key-credential` entitlement, which Apple grants to browser developers upon request ([Apple's request form](https://developer.apple.com/contact/request/macos-browsers-passkeys/), available to organization accounts). Because it is a restricted entitlement, your app must be signed with a Developer ID certificate and a matching provisioning profile; see [Provisioning profiles](wren-cli.md#provisioning-profiles). Ad hoc builds strip this entitlement automatically because macOS terminates ad hoc apps that claim it.
 
 ### Passkeys in iCloud Keychain
 
-With the entitlement, pages' passkeys are saved to and read from iCloud Keychain (the Passwords app) through macOS's own sheets, which open over your app's window, as in Safari and Chrome. There is nothing to turn on: without the entitlement, Chromium offers only its own passkey options, such as a phone or a security key.
+No `Startup` flag is required. When your app carries the entitlement, websites save and read passkeys through iCloud Keychain (the Passwords app) using native macOS sheets over your window, matching Safari and Chrome. Without the entitlement, Chromium falls back to its built-in passkey options such as a phone or hardware security key.
 
 ### Sign in with Apple (experimental)
 
-When a page starts Sign in with Apple, macOS's own Sign in with Apple sheet can open over your app's window, as in Safari, in place of Apple's sign-in page. The user approves with Touch ID or their password, and the page gets Apple's answer as it would from Apple's page. It is off by default:
+When a website initiates Sign in with Apple, Wren Runtime can present macOS's native Sign in with Apple sheet over your window instead of loading Apple's web login page, just like Safari. The user authenticates with Touch ID or their password, and the site receives Apple's response directly. This feature is off by default:
 
 **Swift**
 
@@ -128,17 +128,16 @@ startup.signInWithApple = true
 startup.sign_in_with_apple = true;
 ```
 
-It is experimental: a macOS release may change how the sheet works. If it stops working, or your app lacks the entitlement, pages use Apple's sign-in page as before.
+This option is experimental, as future macOS releases may change how the native sheet behaves. If the sheet is unavailable or your app lacks the entitlement, pages fall back to Apple's standard web sign-in page.
 
-While the sheet is open, the tab's state reports it, so your app can show its own effect over the tab, such as dimming the page. A `.signInWithApple` (`TabFields::SIGN_IN_WITH_APPLE`) change comes when the sheet opens and again when it ends:
+While the sheet is open, tab state tracks its lifecycle so your app can dim or decorate the tab. Wren Runtime emits a `.tab` change with `.signInWithApple` (`TabFields::SIGN_IN_WITH_APPLE`) when the sheet opens and again when it closes:
 
 **Swift**
 
 ```swift
 if change.tabFields.contains(.signInWithApple), let state = try? change.tab?.state() {
     let signingIn = state.signInWithApple == .signingIn
-    // When the sheet has ended, state.signInWithAppleResult says how:
-    // .approved, .cancelled or .failed.
+    // After the sheet closes, state.signInWithAppleResult reports .approved, .cancelled, or .failed.
 }
 ```
 
@@ -148,23 +147,22 @@ if change.tabFields.contains(.signInWithApple), let state = try? change.tab?.sta
 if change.tab_fields.contains(TabFields::SIGN_IN_WITH_APPLE) {
     if let Some(Ok(state)) = change.tab.map(|tab| tab.state()) {
         let signing_in = state.sign_in_with_apple == SignInWithApple::SigningIn;
-        // When the sheet has ended, state.sign_in_with_apple_result says how:
-        // Approved, Cancelled or Failed.
+        // After the sheet closes, state.sign_in_with_apple_result reports Approved, Cancelled, or Failed.
     }
 }
 ```
 
-- **Approved** means Apple approved and its answer went to the page. Whether the site then signs the user in is up to the site.
-- **Cancelled** leaves the page where it was, as in Safari. In Apple's sign-in frame (see below), the frame shows Apple's sign-in form instead. Closing the tab while the sheet is open also cancels it.
-- **Failed** sends the page on to Apple's sign-in page.
+- **Approved:** Apple authorized the sign-in and delivered the response to the page. Completing the sign-in from there is up to the website.
+- **Cancelled:** The page remains where it was, matching Safari (inside Apple's sign-in iframe on Apple-owned sites, the frame falls back to Apple's web form). Closing the tab while the sheet is open also cancels it.
+- **Failed:** The tab proceeds to Apple's web sign-in page instead.
 
-The sheet opens when a tab's page goes to Apple's sign-in page, or, as in Safari, when a page on one of Apple's own sites (such as iCloud.com) shows Apple's sign-in in an iframe. An iframe on any other site always gets Apple's sign-in page. A site that opens Apple's sign-in in a popup reports it on the popup's tab. A page in a background tab waits, and the sheet opens when its tab is shown. If a script or an extension stops the page or sends it elsewhere while the sheet is open, the sheet stays, as in Safari, and approving still signs the page in.
+The native sheet triggers on top-level navigations to Apple's sign-in page, and on Apple-owned sites (such as iCloud.com) that embed Apple sign-in in an iframe. Third-party iframes always use Apple's web sign-in page. If a site launches Sign in with Apple inside a popup window, the state reports on the popup's tab. If a background tab triggers Sign in with Apple, the sheet waits until that tab becomes visible. If a script or extension stops or redirects the page while the sheet is already open, the sheet remains open (matching Safari) and approving still completes the sign-in.
 
 ## Channel, Google API key, and Chromium switches
 
 - `channel`: Sets the Chrome release channel reported to extensions and WebUI (`.unknown`, `.canary`, `.dev`, `.beta`, `.stable`). Defaults to `.unknown`, which enables dev/canary extension APIs just like unbranded Chromium builds. Ship production browsers with `.stable` unless you intentionally want unstable extension APIs exposed.
 - `googleAPIKey`: Optional Google API key used for Safe Browsing list lookups under your own Google terms. Wren Runtime releases ship without embedded Google API keys.
-- `chromiumSwitches`: Extra Chromium command-line flags, each starting with `--` (for example `--remote-debugging-port=9222`). Wren Runtime rejects switches that conflict with explicit `Startup` fields (including `--user-agent`, `--user-data-dir`, and keychain switches). Chromium switches are not part of Wren Runtime's API contract and can change between Chromium versions.
+- `chromiumSwitches`: Extra Chromium command-line flags, each starting with `--` (for example `--remote-debugging-port=9222`). Wren Runtime rejects switches that conflict with explicit `Startup` fields (including `--user-agent`, `--user-data-dir`, and keychain switches). Chromium switches are not part of Wren Runtime's API contract and can change between Chromium versions. Don't ship `--remote-debugging-port`: any program on the computer can use the port ([DevTools Protocol](devtools-protocol.md#chromiums-remote-debugging-port)).
 
 Other startup fields are covered in their dedicated guides:
 
@@ -175,7 +173,7 @@ Other startup fields are covered in their dedicated guides:
 
 ## Receiving URLs and Dock clicks
 
-- `openURLs`: Called when the OS asks your app to open one or more URLs or files (Apple Events, Handoff, file double-clicks on macOS; on Windows, the URLs and files the app is launched with, whether it was running or not, after `ready`). On macOS, `request.source` indicates where the request came from (`app`, `handoff`, `file`, `unknown`), and `appID`, `appName`, and `appPath` identify the calling app when available. Make sure you also declare `urlSchemes` and `documentTypes` in `wren-app.json` (see [The `wren` CLI](wren-cli.md#url-schemes-and-file-types)).
+- `openURLs`: Called when the OS asks your app to open one or more URLs or files. On macOS, these arrive via Apple Events, Handoff, or file double-clicks, with `request.source` (`app`, `handoff`, `file`, `unknown`) and `appID`, `appName`, and `appPath` populated when available. On Windows, any URLs or file paths passed on launch (for both the initial launch after `ready` and secondary launches forwarded to the running instance) arrive here. Declare the URL schemes and file types your app accepts in `wren-app.json` (`urlSchemes` and `documentTypes`; see [The `wren` CLI](wren-cli.md#url-schemes-and-file-types)).
 - `reopen`: macOS only. Called when the user clicks the Dock icon while the app is running, passing `hasVisibleWindows`. If `false`, bring a window forward or create a new one.
 
 ## Default browser

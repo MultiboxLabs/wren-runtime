@@ -17,7 +17,7 @@ To upgrade:
 
 - **Core:** `Wren.h` and every header it includes except `WrenUnstableUI.h`. Minor releases do not remove or break symbols except as listed under [Breaking changes](#breaking-changes). Releases may add struct fields anywhere, so always initialize C structs by field name (designated initializers).
 - **Unstable UI:** `WrenUnstableUI.h`, `WREN_UNSTABLE_UI_VERSION`, Swift methods marked `"Unstable."`, and Rust `wren::unstable_ui`. Tracks Chrome's localized bubble copy (`Wren_Copy*UIText`) and Chrome-specific bubble layouts. Any release may change or remove symbols here. Not needed if you write your own copy or let Chromium draw popovers.
-- **Experimental:** Marked `"Experimental."` in headers and SDKs. Currently DRM (`Startup.drm`), Sign in with Apple's macOS sheet (`Startup.signInWithApple`), the `mac-x64` package for Intel Macs, and Liquid Glass (Swift `WebView(glass:)` and Rust `WebViewOptions.glass`, `WebView.canDrawGlass` / `Wren_CanDrawGlass`, `-wren-glass`, `-wren-glass-tint`). No stability promise before v1.0; any release may change or remove them. Always provide a CSS `background` fallback when using Liquid Glass.
+- **Experimental:** Marked `"Experimental."` in headers and SDKs. Currently DRM (`Startup.drm`), Sign in with Apple's macOS sheet (`Startup.signInWithApple`), and Liquid Glass (Swift `WebView(glass:)` and Rust `WebViewOptions.glass`, `WebView.canDrawGlass` / `Wren_CanDrawGlass`, `-wren-glass`, `-wren-glass-tint`). No stability promise before v1.0; any release may change or remove them. Always provide a CSS `background` fallback when using Liquid Glass.
 
 Each release pins one Chromium version (readable at runtime via `Wren_GetVersionInfo`). Upstream web-platform and extension changes come from that Chromium version.
 
@@ -25,30 +25,55 @@ Each release pins one Chromium version (readable at runtime via `Wren_GetVersion
 
 Releases not listed here introduced no Core breaking changes.
 
+### v0.9.0
+
+Build against `WREN_API_VERSION` 120 (and `WREN_UNSTABLE_UI_VERSION` 6 if using `WrenUnstableUI.h`).
+
+#### `openSuggestion` accepts a tab index and returns the new tab
+
+- **C:** `Wren_OpenSuggestion` adds two parameters: `tab_index` and `tab`. Pass `WREN_INDEX_END` and `NULL` to match the previous behavior.
+- **Swift:** `openSuggestion` adds a `tabIndex` parameter defaulting to `nil`, and now returns the newly opened `BrowserTab?`. Existing call sites compile unchanged.
+- **Rust:** `open_suggestion` adds a fourth parameter, `tab_index: Option<usize>`, and returns `Result<Option<BrowserTab>, Error>`. Pass `None` to match the previous behavior.
+
+#### Tab history change flag renamed to navigation history
+
+Renamed to distinguish a tab's per-tab back/forward history from the Profile's browsing history. The underlying bit value and behavior are unchanged.
+
+- **C:** `WREN_TAB_FIELD_HISTORY` is now `WREN_TAB_FIELD_NAVIGATION_HISTORY`.
+- **Swift:** `TabFields.history` is now `TabFields.navigationHistory`.
+- **Rust:** `TabFields::HISTORY` is now `TabFields::NAVIGATION_HISTORY`.
+
+#### Default macOS labels for `newTabToRight` and `closeTabsToRight` changed from "Below" to "to the Right"
+
+Unlabeled `newTabToRight` and `closeTabsToRight` menu items on macOS now default to "New Tab to the Right" and "Close Tabs to the Right" (matching Chrome's menu bar, or "to the Left" in RTL locales) instead of "Below". Apps using vertical tab strips should pass an explicit label in C, Swift, or Rust.
+
+#### Experimental Intel macOS (`mac-x64`) package removed
+
+The experimental `mac-x64` target and `wren install --arch` flag were removed. Releases ship `mac-arm64` (Apple silicon Macs) and `windows-x64`. Version 0.8.2 is the last release with a `mac-x64` package.
+
 ### v0.8.1
 
 Build against `WREN_API_VERSION` 110 (and `WREN_UNSTABLE_UI_VERSION` 6 if using `WrenUnstableUI.h`).
 
-#### Windows apps are named by their bundle ID
+#### Windows app identity now uses `bundleId`
 
-Bundle your app again with this release's `wren bundle`: an executable stamped by an older one is not an app to this release's runtime.
+Re-bundle your Windows app with this release's `wren bundle`; executables stamped by an older CLI are rejected by this release's runtime.
 
-- **Registry key and crash reports:** The app's registry key moved from `Software\<company>\<displayName>` to `Software\<company>\<bundleId>`, and its crash reports from `%LOCALAPPDATA%\<company>\<displayName>` to `%LOCALAPPDATA%\<company>\<bundleId>`.
-- **Policies:** Read from `SOFTWARE\Policies\<company>\<name>`, which was `SOFTWARE\Policies\<company>\<displayName>`.
-- **AppUserModelID:** `appUserModelId` in `wren-app.json`, or `bundleId`, the same for every window and profile. Give your installer's shortcuts the new ID.
-  - It was `<company>.<displayName>` with spaces as underscores, with a suffix for the user, and the profile's name for a profile other than the first.
+- **Registry key and crash reports:** Moved from `Software\<company>\<displayName>` to `Software\<company>\<bundleId>`, and crash reports moved from `%LOCALAPPDATA%\<company>\<displayName>` to `%LOCALAPPDATA%\<company>\<bundleId>`.
+- **Enterprise policies:** Now read from `SOFTWARE\Policies\<company>\<name>` instead of `SOFTWARE\Policies\<company>\<displayName>`.
+- **AppUserModelID:** Now uses `appUserModelId` from `wren-app.json` (defaulting to `bundleId`), shared across all windows and Profiles, instead of the previous `<company>.<displayName>` per-profile format. Update your installer's shortcuts to match.
 
-#### A Windows app registers only what its manifest lists
+#### Windows apps register only schemes and file types listed in `wren-app.json`
 
-`setDefaultBrowser` and a page's `registerProtocolHandler` register the app from `wren-app.json`: its own name and description, `urlSchemes`, and `documentTypes`, where they registered Chromium's name, schemes and file types under Chromium's ProgIDs. An app whose `urlSchemes` lacks `http` or `https` is not a browser on Windows, and `setDefaultBrowser` answers not allowed, as on macOS. List both, and register the app from your installer ([The `wren` CLI](wren-cli.md#registering-with-windows)).
+`setDefaultBrowser` and `navigator.registerProtocolHandler` now register your app's own name, description, `urlSchemes`, and `documentTypes` from `wren-app.json`, instead of Chromium's default schemes and ProgIDs. An app whose `urlSchemes` omits `http` or `https` is no longer eligible to be the default browser on Windows (`setDefaultBrowser` returns `.notAllowed`, matching macOS). Declare both schemes and run registration in your installer (see [Registering with Windows](wren-cli.md#registering-with-windows)).
 
-#### A registered Windows app's notifications are Windows'
+#### Registered Windows apps use native Windows notifications
 
-Once your installer registers the app, its pages' notifications are Windows' own, with your app's name and icon, in Windows' notification center, and a click reaches the page after the app quits too. They were Chromium's popups, which they still are in an app that isn't registered. Bundle again with this release's `wren bundle`, which adds `notification_helper.exe` and `<name>.png` beside the executable, and register on install and each update ([The `wren` CLI](wren-cli.md#registering-with-windows)).
+Once your installer registers the app, web notifications appear in Windows Notification Center with your app's name and icon, and clicking them delivers events even after the app quits (unregistered apps continue to use Chromium's in-app popup notifications). Re-bundle with this release's `wren bundle` (which adds `notification_helper.exe` and `<name>.png` beside the executable) and register during install and updates (see [Registering with Windows](wren-cli.md#registering-with-windows)).
 
-#### `on_open_urls` on Windows gets every launch's URLs, whatever their scheme
+#### `on_open_urls` on Windows receives launch URLs of any scheme
 
-The URLs and files the app was launched with reach `on_open_urls` after `on_ready`, as a later launch's already did, and a URL of any scheme reaches it, such as your app's own, where only URLs Chromium would open in a tab did. Check a URL's scheme before you open it in a tab, as on macOS.
+URLs and file paths passed on initial launch now arrive in `on_open_urls` after `on_ready` (matching subsequent launches), and URLs of any scheme (including custom app schemes) are delivered rather than only tab-openable URLs. Validate each URL's scheme before opening it in a tab, just as on macOS.
 
 ### v0.8.0
 
@@ -76,9 +101,9 @@ Multi-field and list getters were replaced by single-call `Wren_Copy*` functions
 - `WrenResult` returns with out-params: `Wren_CreateWebView`, `Wren_WatchCookies`, `Wren_GetQuitWarningState`, `Wren_GetProfileColor`, and `Wren_GetRequestedBounds`.
 - **Unified C async callback order:** Every async completion callback in C now takes `(void* context, WrenResult result, ...)` first (`WrenProfileCallback`, `WrenBrowserCallback`, `WrenClipboardCallback`, `WrenDefaultBrowserCallback`, `WrenSessionCallback`, `WrenTabImageCallback`, `WrenMovedTabCallback`). Swift and Rust closures are unaffected.
 
-#### Page info's reload offer when your page info closes
+#### Page info reload prompt moves to an infobar when the popover closes
 
-When your app closes its own page info request (`Wren_ClosePopover`, `popover.close()` in Swift and Rust) after a change that needs a reload, the tab now gets Chrome's page info infobar with its Reload button, as Chrome's page info does when it closes, and `WrenSiteState.reload_needed` (`SiteState.reloadNeeded`, `reload_needed`) goes back to false. Before, `reload_needed` stayed true until the page reloaded. An app that drew its own reload banner from `reload_needed` after closing page info should draw the tab's infobars instead (see the infobars section of the windows and tabs guide). While your page info is open, and for an app that shows site state without a popover, `reload_needed` works as before.
+When your app closes a custom page-info popover (`Wren_ClosePopover`, `popover.close()` in Swift and Rust) after changing a setting that requires a reload, Chromium now adds Chrome's `"PageInfo"` infobar (with a Reload button) to the tab and resets `WrenSiteState.reload_needed` (`SiteState.reloadNeeded`, `reload_needed`) to `false`, matching Chrome. Previously, `reload_needed` stayed `true` until the page reloaded. Apps that rendered their own reload banner from `reload_needed` after closing page info should render the tab's infobars instead (see [Infobars](windows-and-tabs.md#infobars)). While your page-info popover remains open, or if your app reads site state without opening a popover, `reload_needed` continues to behave as before.
 
 ### v0.7.0
 

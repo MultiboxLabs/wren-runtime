@@ -119,23 +119,27 @@ Include `Wren.h` only; it includes every other public header:
 | `WrenHistory.h` | Importing browsing history from another browser |
 | `WrenBrowser.h` | Browser lifecycle, attaching views, workspaces, window bounds/state, fullscreen, side panels |
 | `WrenCookies.h` | Cookie CRUD, change watches, and third-party cookie / site data settings |
+| `WrenFetch.h` | HTTP requests sent as a Profile |
 | `WrenTabs.h` | Tab snapshots, views, media controls, groups, DevTools, input blocking |
 | `WrenSplitTabs.h` | Side-by-side split tabs |
-| `WrenInfoBars.h` | A tab's infobars: their text, icons, buttons, and links |
+| `WrenInfoBars.h` | Per-tab infobars: messages, icons, buttons, links, and actions |
 | `WrenNavigation.h` | Navigation actions, `on_navigation`, `on_open_tab` |
-| `WrenCapture.h` | Asynchronous PNG/JPEG tab screenshots, and reading or watching a page's colours |
+| `WrenCapture.h` | Asynchronous PNG/JPEG tab screenshots and reading or watching page pixel colors |
 | `WrenExtensions.h` | Installed extensions, toolbar actions, Web Store install, app extensions, in-process native messaging |
 | `WrenToolbar.h` | Named bubble anchors (`WREN_ANCHOR_*`), page actions, content-setting icons |
 | `WrenDownloads.h` | Recent downloads, download history, toolbar button state, cancel prompts |
 | `WrenUI.h` | Popover requests, QR codes, and stable data/actions for page info, extensions menu, zoom, find, bookmarks, content settings |
 | `WrenPrompts.h` | Stable data/actions for passwords, address, card, translate, permissions, and toasts |
-| `WrenOmnibox.h` | Address bar location state and autocomplete suggestions |
+| `WrenOmnibox.h` | Address bar location state, autocomplete suggestions, pedals, and paste and go |
+| `WrenSearchEngines.h` | Profile search engines, default search engine, site search, and search suggestions |
 | `WrenBookmarks.h` | Reading, searching, editing, and opening bookmarks |
 | `WrenSession.h` | Session restoration, tags, persistent IDs, excluded tabs, and recently closed tabs |
 | `WrenSchemes.h` | Custom URL scheme handlers |
 | `WrenUserAgent.h` | Default, per-site, and per-tab user agents and client hints |
+| `WrenPageScripts.h` | Injecting CSS and JavaScript by match pattern, plus one-off script execution |
+| `WrenDevToolsProtocol.h` | In-process DevTools Protocol sessions for tabs, web views, and the browser |
 | `WrenWebView.h` | Web views, `<wren-view>`, anchors, Liquid Glass, scroll phases, and `wren` page messaging |
-| `WrenCommands.h` | Chromium's 65 built-in commands |
+| `WrenCommands.h` | Chromium's 64 built-in commands |
 | `WrenKeyboard.h` | Shortcut list (`Wren_SetShortcuts`) and raw page key events |
 | `WrenMenus.h` | Main menu and Dock / Jump List menu |
 | `WrenContextMenus.h` | App and page context menus |

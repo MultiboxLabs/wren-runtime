@@ -36,15 +36,15 @@ main() {
   if [ "$(uname -s)" != Darwin ]; then
     fail "Wren's install.sh is for macOS; on Windows, run install.ps1."
   fi
-  # Apple silicon's is plain wren, as in every release; Intel Macs' came
-  # with 0.8.0. A shell under Rosetta still says arm64 here.
+  # Apple silicon Macs use plain `wren`. A shell running under Rosetta on
+  # Apple silicon reports x86_64 here, so check sysctl.proc_translated.
   case "$(uname -m)" in
     arm64) asset=wren ;;
     x86_64)
       if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
         asset=wren
       else
-        asset=wren-mac-x64
+        fail "Wren Runtime requires Apple silicon on macOS (Intel Macs are not supported; 0.8.2 was the last release with an Intel package)."
       fi
       ;;
     *) fail "Wren has no release for $(uname -m) Macs." ;;
@@ -55,7 +55,7 @@ main() {
 
   say "Downloading $asset from $from"
   curl -fsSL -o "$scratch/wren" "$from/$asset" ||
-    fail "Could not download $from/$asset (Intel Macs have releases from 0.8.0)"
+    fail "Could not download $from/$asset"
 
   # Releases before 0.4.0 list only their zips in SHA256SUMS.
   expected=""

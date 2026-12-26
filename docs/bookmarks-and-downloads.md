@@ -59,13 +59,34 @@ if state.loaded {
 | Open Chromium's Add dialog | `browser.showAddBookmarkDialog(in:at:newFolder:)` | `browser.show_add_bookmark_dialog(folder, index, new_folder)` |
 | Open bookmark in Browser | `browser.openBookmark(id, .currentTab)` | `browser.open_bookmark(id, OpenDisposition::CurrentTab)` |
 
-`browser.openBookmark` records the navigation as user-chosen (matching Chrome's bookmarks bar) and accepts `.currentTab`, `.newTab`, `.backgroundTab`, or `.newWindow`.
+`browser.openBookmark` records the navigation as user-chosen (matching Chrome's bookmarks bar) and accepts `.currentTab`, `.newTab`, `.backgroundTab`, `.newWindow`, or `.replacePage`.
 
 To edit the bookmark of the active tab specifically (the star bubble), see [Toolbar, popovers, and prompts](toolbar-and-popovers.md#all-14-popover-kinds-and-their-stable-data-apis).
 
 ## Downloads
 
 A Profile tracks both recent downloads (shown in Chrome's toolbar download bubble) and full download history (`chrome://downloads`). Off-the-record Profiles see their own downloads plus their original Profile's download history.
+
+### Starting a download
+
+Call `profile.startDownload(url, from: tab)` (Swift) or `profile.start_download(url, tab, callback)` (Rust) to download any `http` or `https` URL using the Profile's cookies, regardless of its MIME type:
+
+**Swift**
+
+```swift
+let download = try await profile.startDownload("https://example.com/report.pdf", from: tab)
+```
+
+**Rust**
+
+```rust
+profile.start_download("https://example.com/report.pdf", Some(tab), |result| match result {
+    Ok(download) => println!("started {download:?}"),
+    Err(error) => eprintln!("{error}"),
+})?;
+```
+
+Passing a tab is optional. When provided, `DownloadState.tab` references it and any Save panel attaches to its window, though closing the tab does not cancel the download. From there, Chromium handles the download normally: it saves to the configured folder (or prompts when configured to ask, and always in incognito) and runs Safe Browsing danger checks. If the server is unreachable or returns an HTTP error, Chromium still creates a `Download` whose `status` becomes `.failed`. Only pass app-controlled URLs, never untrusted URLs from web pages, since the request uses the signed-in user's cookies.
 
 ### Reading downloads and progress
 
@@ -101,9 +122,9 @@ for item in &downloads {
 Each `DownloadInfo` has the download (`id`), `fileName`, `path`, `url`, and its `state` (`DownloadState`), which includes:
 
 - `status` (`DownloadStatus`): In progress, done, cancelled, or failed. `paused` says whether an in-progress download is paused.
-- `receivedBytes` / `totalBytes`: Byte progress (each is 0 when not known). `secondsLeft` is Chromium's estimate, or -1 when it has none.
-- `warning` (`DownloadWarning`) and `failure` (`DownloadFailure`): Chrome's warning about a dangerous or suspicious file, and why a failed download stopped (full enums in `WrenDownloads.h`).
-- `actions` (`DownloadActions`): The actions valid for this download now (such as open, show in folder, pause, resume, cancel, retry, keep, or discard). Show buttons only for these before calling `download.perform(_:)`.
+- `receivedBytes` / `totalBytes`: Bytes downloaded and total size (0 when unknown). `secondsLeft` is Chromium's estimated remaining time in whole seconds, or -1 when unavailable.
+- `warning` (`DownloadWarning`) and `failure` (`DownloadFailure`): Chrome's danger warning for a risky or suspicious file, and the reason a failed download stopped (full enums in `WrenDownloads.h`).
+- `actions` (`DownloadActions`): Bitmask of actions currently valid for this download (such as open, show in folder, pause, resume, cancel, retry, keep, or discard). Enable UI buttons only for actions present in this bitmask before calling `download.perform(_:)`.
 
 To clear finished downloads from history (like Clear All on `chrome://downloads`), call `profile.clearDownloadHistory()`. Check `profile.downloadHistoryState()` to see whether history is loaded and whether policy allows deleting it.
 

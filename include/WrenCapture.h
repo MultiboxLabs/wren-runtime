@@ -38,23 +38,6 @@ typedef struct WrenCaptureOptions {
   bool ignore_policy;
 } WrenCaptureOptions;
 
-// A picture of a tab's page.
-typedef struct WrenTabImage {
-  // The encoded picture, borrowed until the callback returns.
-  const uint8_t* data;
-  size_t size;
-  // In pixels.
-  int width;
-  int height;
-} WrenTabImage;
-
-// Receives the result of Wren_CaptureTab, from the event loop. `image` is
-// NULL unless `result` is WREN_OK.
-typedef void (*WrenTabImageCallback)(void* context,
-                                     WrenResult result,
-                                     WrenTabID tab,
-                                     const WrenTabImage* image);
-
 // Takes a picture of the tab's page, as it draws it after the call, and
 // gives it to `callback` from the event loop. The call returns at once, and
 // may be made anywhere, inside any callback. `callback` is required. It is

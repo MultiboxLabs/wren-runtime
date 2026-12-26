@@ -35,9 +35,9 @@ Keep one `<wren-view>` element mounted for every tab in the window, and add the 
 
 ## Before the page draws (`:state(drawn)`)
 
-A `<wren-view>` shows nothing of its own until its page's first frame is on screen, so whatever is under the element shows through while a new tab loads. Once that frame is on screen, the element matches the CSS custom state `:state(drawn)`, until it shows another page or none (a side panel showing another panel, or a `data-id` changed or removed).
+A `<wren-view>` paints nothing until its page presents its first frame on screen, so whatever sits behind the element shows through while a new tab loads. Once that first frame appears, the element matches the CSS custom state `:state(drawn)`. It drops that state if the element switches to another page or becomes empty (for example, when a side panel swaps panels or `data-id` changes).
 
-Give the element a placeholder colour only while it doesn't match:
+Apply a placeholder background only while the element does not match `:state(drawn)`:
 
 ```css
 wren-view {
@@ -48,7 +48,25 @@ wren-view:not(:state(drawn)) {
 }
 ```
 
-Don't leave a fill under a page with rounded corners once it has drawn, whether on the element or on a box behind it. The page's corners are smoothed separately from your HTML, so a fill of the same shape shows through them as a thin ring round each corner.
+Avoid leaving a solid background behind a rounded `<wren-view>` once it has drawn (either on the `<wren-view>` itself or on a container behind it). Because the embedded page's rounded corners are anti-aliased independently from your HTML, a background of the same shape bleeds through as a faint halo around each corner.
+
+## Showing your UI through a page (`transparent`)
+
+Add the `transparent` attribute (or set `view.transparent = true`) to let your UI show through wherever the embedded page does not paint a background:
+
+```html
+<wren-view data-id="tab-5" transparent></wren-view>
+```
+
+- Works on both tabs and side panels, can be toggled at any time, and persists across navigations. If a tab leaves the `<wren-view>`, it returns to opaque rendering.
+- **Opaque page backgrounds still cover your UI.** Most websites explicitly paint a background color. To make those transparent as well, override their background with [Page styles and scripts](page-styles-and-scripts.md).
+- **Watch out for contrast issues.** Pages with no explicit background assume a white canvas, so dark text can become unreadable over a dark app background. Wren Runtime does not detect this automatically, so enable `transparent` only on tabs where you control or expect transparency.
+- Pointer events on transparent areas still go to the embedded tab, not to HTML behind it.
+- When DevTools is docked inside the tab, transparency applies only to the page area while DevTools stays opaque.
+- `capture()` preserves alpha transparency.
+- Do not leave a persistent background color on a transparent `<wren-view>` after it draws, or it will show through the page.
+
+To fade an entire tab in or out, animate CSS `opacity` on the `<wren-view>` element instead.
 
 ## Keyboard focus
 
@@ -61,19 +79,20 @@ Don't leave a fill under a page with rounded corners once it has drawn, whether 
 Every time a `<wren-view>` changes size, the embedded page has to lay out and paint a new frame. Moving or clipping the element costs the page nothing.
 
 - **One-off resizes (sidebar toggle, split open/close):** Set `view.waitForPage = true` (or the `wait-for-page` HTML attribute). The web view holds its next frame until the tab has drawn at the new size (up to a 4-frame deadline), eliminating white strips or stretched frames.
-- **Continuous resizes (dragging a divider):** Turn `waitForPage` off during the drag so the divider stays 60/120 fps, then turn it back on when the pointer releases:
+- **Continuous resizes (dragging a divider):** Turn `waitForPage` off during the drag so the divider stays 60/120 fps, then turn it back on when the pointer releases. Call `setPointerCapture` so the divider keeps receiving pointer moves and the release even if the cursor passes over a tab:
 
 ```ts
-divider.addEventListener("pointerdown", () => {
+divider.addEventListener("pointerdown", (event) => {
+  divider.setPointerCapture(event.pointerId);
   view.waitForPage = false;
 });
-divider.addEventListener("pointerup", () => {
+divider.addEventListener("lostpointercapture", () => {
   view.waitForPage = true;
 });
 ```
 
 - **Animating a resize:** Never animate `width` or `height` on `<wren-view>` directly. Instead, size the `<wren-view>` to its final width inside a wrapper with `overflow: hidden` (or `clip-path`), wait for `await view.whenDrawn()`, and animate the wrapper's clip.
-- **Synchronizing covers:** `await view.whenDrawn()` resolves to `true` once the tab has painted at the element's current laid-out size and reached the screen (or `false` if hidden, crashed, discarded, or timed out after 1 second). Use it to hide a snapshot overlay at the exact frame a resize finishes.
+- **Synchronizing covers:** `await view.whenDrawn()` resolves to `true` once the tab has drawn at the element's current laid-out size (or `false` if hidden, crashed, discarded, or timed out after 1 second). Use it to hide a snapshot overlay once a resize finishes. On a heavy page the GPU can lag, so the frame may reach the screen slightly after the promise resolves.
 
 ## Reordering elements in React and other frameworks
 

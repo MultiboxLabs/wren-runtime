@@ -100,7 +100,7 @@ extern "C" {
 // WrenUnstableUI.h has its own version, WREN_UNSTABLE_UI_VERSION. Set
 // WrenStartup.api_version to this. Wren_Main refuses any other version. The
 // Compatibility guide has the details.
-#define WREN_API_VERSION 110
+#define WREN_API_VERSION 120
 
 typedef struct WrenProfile WrenProfile;
 typedef struct WrenBrowser WrenBrowser;
@@ -129,6 +129,9 @@ typedef int32_t WrenTabID;
 // the life of the process, and never reused. WREN_NO_NAVIGATION means none.
 typedef uint64_t WrenNavigationID;
 #define WREN_NO_NAVIGATION 0
+// One entry of a tab's back and forward list (Wren_CopyNavigationHistory).
+// Unique for the life of the process, and never reused. Never 0.
+typedef uint64_t WrenNavigationEntryID;
 
 // A Browser's ID. A web view's page names a Browser by this ID, because a
 // handle cannot reach a page (WrenWebView.h). Unique for the life of the
@@ -188,7 +191,8 @@ typedef enum WrenResult {
   WREN_ERROR_INVALID_ARGUMENT = 5,
   // No open tab group has this ID.
   WREN_ERROR_GROUP_UNAVAILABLE = 6,
-  // The tab cannot go back or forward now, or has no page yet.
+  // The tab cannot go back or forward now, has no page yet, or has no history
+  // entry with this ID.
   WREN_ERROR_NAVIGATION_UNAVAILABLE = 7,
   // No open split has this ID.
   WREN_ERROR_SPLIT_UNAVAILABLE = 8,
@@ -218,6 +222,15 @@ typedef enum WrenResult {
   // The system refused, such as Windows' registry a write. See
   // Wren_WindowsRegisterApp.
   WREN_ERROR_SYSTEM = 18,
+  // The tab's or web view's page is not loaded, or went before the call was
+  // done. See Wren_RunScript (WrenPageScripts.h).
+  WREN_ERROR_PAGE_UNAVAILABLE = 19,
+  // The script threw. See Wren_RunScript.
+  WREN_ERROR_SCRIPT = 20,
+  // No whole answer came from the network. See Wren_Fetch (WrenFetch.h).
+  WREN_ERROR_NETWORK = 21,
+  // The answer is larger than the call takes. See Wren_Fetch.
+  WREN_ERROR_TOO_LARGE = 22,
 } WrenResult;
 
 // Receives the result of a call that answers later, from the event loop.
@@ -228,6 +241,34 @@ typedef void (*WrenResultCallback)(void* context, WrenResult result);
 typedef void (*WrenBrowserCallback)(void* context,
                                     WrenResult result,
                                     WrenBrowser* browser);
+
+// Where a call puts a new or a moved tab.
+typedef struct WrenTabOptions {
+  // Where to insert the tab. WREN_INDEX_END, or an index past the end, adds it
+  // at the end.
+  size_t index;
+
+  bool activate;
+} WrenTabOptions;
+
+// A picture of a tab's page (WrenCapture.h), or the icon of one of its history
+// entries (WrenNavigation.h).
+typedef struct WrenTabImage {
+  // The encoded picture, borrowed until the callback returns.
+  const uint8_t* data;
+  size_t size;
+  // In pixels.
+  int width;
+  int height;
+} WrenTabImage;
+
+// Receives the result of Wren_CaptureTab, or of Wren_ReadNavigationEntryFavicon
+// (WrenNavigation.h), from the event loop. `image` is NULL unless `result` is
+// WREN_OK.
+typedef void (*WrenTabImageCallback)(void* context,
+                                     WrenResult result,
+                                     WrenTabID tab,
+                                     const WrenTabImage* image);
 
 // Why a page is gone, for a tab (WrenTabs.h) or a web view (WrenWebView.h).
 typedef enum WrenTabCrash {
@@ -271,6 +312,10 @@ typedef enum WrenOpenDisposition {
   // The tab that already has the suggestion's page (has_tab), in whichever
   // Browser it is.
   WREN_OPEN_SWITCH_TO_TAB = 4,
+  // The current tab, in place of its page in the back and forward list, as
+  // Wren_ReplacePage (WrenNavigation.h). For the first page opened from a New
+  // Tab page that Back should not return to.
+  WREN_OPEN_REPLACE_PAGE = 5,
 } WrenOpenDisposition;
 
 // A content setting. Each has an icon in the address field (WrenToolbar.h),
@@ -465,6 +510,8 @@ WREN_API WrenResult Wren_PostToMainThreadAfter(int64_t delay_ms,
 #include "WrenBrowser.h"
 // A Profile's cookies and its cookie settings.
 #include "WrenCookies.h"
+// HTTP requests sent as a Profile.
+#include "WrenFetch.h"
 // Two tabs side by side.
 #include "WrenSplitTabs.h"
 // Tabs, groups, a tab's view and DevTools.
@@ -489,16 +536,22 @@ WREN_API WrenResult Wren_PostToMainThreadAfter(int64_t delay_ms,
 #include "WrenPrompts.h"
 // Chromium's omnibox as data.
 #include "WrenOmnibox.h"
+// A Profile's search engines.
+#include "WrenSearchEngines.h"
 // A Profile's bookmarks as state.
 #include "WrenBookmarks.h"
 // Chromium's session restore and closed tabs.
 #include "WrenSession.h"
 // The app's own URL schemes.
 #include "WrenSchemes.h"
+// The app's own CSS and JavaScript in pages.
+#include "WrenPageScripts.h"
 // The user agent pages see, by site and by tab.
 #include "WrenUserAgent.h"
 // Pages the app places that are not tabs.
 #include "WrenWebView.h"
+// Chromium's DevTools Protocol, for a tab, a web view or the browser.
+#include "WrenDevToolsProtocol.h"
 // Chromium's commands, run by the app.
 #include "WrenCommands.h"
 // The app's shortcuts.

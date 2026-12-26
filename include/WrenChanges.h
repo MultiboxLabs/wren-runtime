@@ -90,8 +90,9 @@ typedef enum WrenChangeKind {
   // says what stands.
   WREN_CHANGE_FOREGROUND_REQUEST = 20,
   // `web_view`'s page began or stopped loading, failed to load, drew, or its
-  // DevTools opened or closed. Or its process ended or started again. See
-  // Wren_GetWebViewState (WrenWebView.h).
+  // DevTools opened or closed. Or its process ended or started again. Or its
+  // URL or title changed. See Wren_GetWebViewState and Wren_CopyWebViewPage
+  // (WrenWebView.h).
   WREN_CHANGE_WEB_VIEW = 21,
   // The state of one or more of `browser`'s anchors changed. An anchor was
   // named or placed, or one of Chromium's bubbles opened or closed at it. See
@@ -166,6 +167,12 @@ typedef enum WrenChangeKind {
   // (WrenCommands.h). Reported once the app has read one of `browser`'s
   // commands.
   WREN_CHANGE_CHROMIUM_COMMANDS = 36,
+  // `profile`'s search engines changed, or whether they suggest, by the app,
+  // chrome://settings, sync, policy, an extension or a site the user searched.
+  // Or they loaded. See Wren_CopySearchEngines (WrenSearchEngines.h). An
+  // off-the-record Profile's are its original's, and each of the two the app
+  // has read hears the change. Reported once the app has read them.
+  WREN_CHANGE_SEARCH_ENGINES = 37,
 } WrenChangeKind;
 
 // Bits of WrenChange.tab_fields.
@@ -174,9 +181,9 @@ typedef enum WrenTabFields {
   WREN_TAB_FIELD_URL = 1u << 1,
   // Loading started or stopped.
   WREN_TAB_FIELD_LOADING = 1u << 2,
-  // The session history changed, and with it whether the tab can go back or
-  // forward.
-  WREN_TAB_FIELD_HISTORY = 1u << 3,
+  // The tab's back and forward list changed (Wren_CopyNavigationHistory), or
+  // its place in it, and with it whether the tab can go back or forward.
+  WREN_TAB_FIELD_NAVIGATION_HISTORY = 1u << 3,
   // The favicon may have changed: Chromium found the page's icon, or a
   // navigation committed, and the new page may have none. Read it again with
   // Wren_CopyTabFaviconPNG.
@@ -184,7 +191,8 @@ typedef enum WrenTabFields {
 
   WREN_TAB_FIELD_PINNED = 1u << 5,
   WREN_TAB_FIELD_GROUP = 1u << 6,
-  // Chromium discarded the page to save memory, or loaded it again after.
+  // The page was discarded to save memory, or loaded again after. See
+  // WrenTabState.discarded.
   WREN_TAB_FIELD_DISCARDED = 1u << 7,
   // 1u << 8 is unused. It reported a tab's view changing; a tab's view now
   // stays the same for the whole life of the tab.
@@ -245,11 +253,12 @@ typedef enum WrenTabFields {
 struct WrenChange {
   WrenChangeKind kind;
   // PROFILE_CLOSED, PROFILE_OPENED, DOWNLOADS, BOOKMARKS, EXTENSIONS,
-  // DOWNLOAD, AUTOFILL, COOKIE_SETTINGS
+  // DOWNLOAD, AUTOFILL, COOKIE_SETTINGS, SEARCH_ENGINES
   WrenProfile* profile;
   // Every kind but PROFILES, PROFILE_CLOSED, PROFILE_OPENED, WEB_VIEW,
   // DOWNLOADS, BOOKMARKS, QUIT_WARNING, EXTENSIONS, DOWNLOAD,
-  // DEFAULT_BROWSER, AUTOFILL, COOKIE_SETTINGS and CONTEXT_MENU.
+  // DEFAULT_BROWSER, AUTOFILL, COOKIE_SETTINGS, SEARCH_ENGINES and
+  // CONTEXT_MENU.
   WrenBrowser* browser;
   WrenTabID tab;                   // TAB
   uint32_t tab_fields;             // TAB

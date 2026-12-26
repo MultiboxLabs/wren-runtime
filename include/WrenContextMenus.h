@@ -403,10 +403,18 @@ struct WrenContextMenuRequest {
   WrenTabID tab;
   // WEB_VIEW: the web view. Otherwise NULL.
   WrenWebView* web_view;
-  // Where Chromium opens its menu, in points from the top left of the page's
-  // view.
+  // Where Chromium opens its menu, in points from the top left of the page
+  // itself, without the DevTools docked beside it.
   double x;
   double y;
+  // The same point, in points from the top left of the view the page is shown
+  // in, whatever asked for the menu and wherever DevTools is docked. That is
+  // the web view whose <wren-view> element shows the page, or else the tab's
+  // view (Wren_GetTabView). For any other page it is x and y. An app that
+  // draws its own menu in that view opens it here.
+  double container_x;
+  double container_y;
+
   WrenContextMenuTrigger trigger;
   // The page's URL, and the frame's when it is not the main frame.
   const char* page_url;

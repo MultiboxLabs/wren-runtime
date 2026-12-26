@@ -99,6 +99,7 @@ Several subsystems do not emit change notifications until your app reads them at
 | Default browser | `WrenApp.defaultBrowserState` or `WrenApp.setDefaultBrowser` | `.defaultBrowser` |
 | Autofill state | `profile.autofillState()` | `.autofill` |
 | Cookie settings | `profile.cookieSettings()` | `.cookieSettings` |
+| Search engines | `profile.searchEngines()` | `.searchEngines` |
 | Chromium commands | `browser.isChromiumCommandEnabled(...)` | `.chromiumCommands` |
 
 Suggestions (`.omnibox`) arrive while a query you started with `browser.queryOmnibox(...)` runs.

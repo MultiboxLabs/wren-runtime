@@ -277,12 +277,12 @@ WREN_API WrenResult Wren_PressInfoBarButton(WrenInfoBarID infobar,
 // Follows the infobar's link (WrenInfoBarState.link), opening its page as
 // `disposition` says, as a click (WREN_OPEN_CURRENT_TAB) or a Cmd-click does.
 // Returns WREN_ERROR_INVALID_ARGUMENT for an infobar without a link, or for
-// WREN_OPEN_SWITCH_TO_TAB.
+// WREN_OPEN_SWITCH_TO_TAB and WREN_OPEN_REPLACE_PAGE.
 WREN_API WrenResult Wren_FollowInfoBarLink(WrenInfoBarID infobar,
                                            WrenOpenDisposition disposition);
 // Follows the link at `link_index` in the message. A chip switches to its tab
 // and ignores `disposition`. Returns WREN_ERROR_INVALID_ARGUMENT for no such
-// link, or for WREN_OPEN_SWITCH_TO_TAB.
+// link, or for WREN_OPEN_SWITCH_TO_TAB and WREN_OPEN_REPLACE_PAGE.
 WREN_API WrenResult
 Wren_FollowInfoBarMessageLink(WrenInfoBarID infobar,
                               size_t link_index,

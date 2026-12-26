@@ -129,8 +129,84 @@ typedef struct WrenOmniboxQuery {
   uint32_t flags;
 } WrenOmniboxQuery;
 
+// --- Pedals -----------------------------------------------------------------
+//
+// A pedal is a suggestion that does something instead of opening a page, such
+// as "Clear browsing data". Chromium suggests one below a suggestion whose
+// text is a way to ask for it. As in Chrome, the list then loses its last
+// suggestion, unless that is the pedal itself.
+//
+// No pedal is suggested until the app calls Wren_SetPedals. Many of Chromium's
+// open its own pages, such as chrome://settings, which an app may not want.
+
+// Chromium's pedals. Chrome's others need UI or an account that a Wren
+// browser does not have. Chromium offers some only where they apply, such as
+// CloseIncognitoWindows off the record.
+#define WREN_PEDAL_CLEAR_BROWSING_DATA "ClearBrowsingData"
+#define WREN_PEDAL_CLOSE_INCOGNITO_WINDOWS "CloseIncognitoWindows"
+#define WREN_PEDAL_CUSTOMIZE_FONTS "CustomizeFonts"
+#define WREN_PEDAL_CUSTOMIZE_SEARCH_ENGINES "CustomizeSearchEngines"
+#define WREN_PEDAL_MANAGE_ACCESSIBILITY "ManageAccessibility"
+#define WREN_PEDAL_MANAGE_ADDRESSES "ManageAddresses"
+#define WREN_PEDAL_MANAGE_COOKIES "ManageCookies"
+#define WREN_PEDAL_MANAGE_DOWNLOADS "ManageDownloads"
+#define WREN_PEDAL_MANAGE_PASSWORDS "ManagePasswords"
+#define WREN_PEDAL_MANAGE_PAYMENTS "ManagePayments"
+#define WREN_PEDAL_MANAGE_SECURITY "ManageSecurity"
+#define WREN_PEDAL_MANAGE_SETTINGS "ManageSettings"
+#define WREN_PEDAL_MANAGE_SITE_SETTINGS "ManageSiteSettings"
+#define WREN_PEDAL_MANAGE_SYNC "ManageSync"
+#define WREN_PEDAL_MANAGE_THEMES "ManageThemes"
+#define WREN_PEDAL_NEW_INCOGNITO_WINDOW "NewIncognitoWindow"
+#define WREN_PEDAL_PLAY_DINO_GAME "PlayDinoGame"
+#define WREN_PEDAL_RUN_SAFETY_CHECK "RunSafetyCheck"
+#define WREN_PEDAL_SEE_TIPS "SeeTips"
+#define WREN_PEDAL_SET_DEFAULT_BROWSER "SetDefaultBrowser"
+#define WREN_PEDAL_TRANSLATE "Translate"
+#define WREN_PEDAL_UPDATE "Update"
+#define WREN_PEDAL_VIEW_HISTORY "ViewHistory"
+
+// A pedal of the app's own. Strings are UTF-8.
+typedef struct WrenPedal {
+  // The app's name for it, which WrenSuggestion.pedal gives back. Not "".
+  const char* id;
+  // The suggestion's text, in the user's language.
+  const char* label;
+  // What the user may type for it, in the user's language, such as "new
+  // space" and "create a space". A suggestion's whole text must be one of
+  // them. Case does not matter, nor do the small words Chromium ignores in the
+  // language it runs in, such as "the" and "my" in English. At least one.
+  const char* const* phrases;
+  size_t phrase_count;
+} WrenPedal;
+
+// Sets the pedals that every Browser's omnibox suggests, from its next query.
+// It replaces the ones set before. Wren copies the strings. Two counts of 0
+// suggest none.
+//
+// - Wren_OpenSuggestion runs one of Chromium's (WREN_SUGGESTION_PEDAL). Or the
+//   app does something of its own for that name, and calls Wren_StopOmnibox.
+// - The app runs its own (WREN_SUGGESTION_APP_PEDAL), and calls
+//   Wren_StopOmnibox.
+//
+// If the same text asks for more than one pedal, one of them is suggested, and
+// which is not defined.
+//
+// Returns WREN_ERROR_INVALID_ARGUMENT, and changes nothing, for a name that is
+// not one of Chromium's above, an ID used twice, or a pedal without an ID, a
+// label or a phrase.
+WREN_API WrenResult Wren_SetPedals(const char* const* chromium,
+                                   size_t chromium_count,
+                                   const WrenPedal* app,
+                                   size_t app_count);
+
+// --- Queries ----------------------------------------------------------------
+
 // Starts Chromium's autocomplete for `query`. It replaces any query running in
 // the Browser.
+//
+// As in Chrome, Chromium may fetch the page of a search ahead of time, so that
+// it opens at once, when the search engine says it is likely.
 //
 // The first suggestions come at once. More come as slower sources answer,
 // such as a search engine. WREN_CHANGE_OMNIBOX reports each change.
@@ -160,6 +236,10 @@ typedef enum WrenSuggestionKind {
   WREN_SUGGESTION_CLIPBOARD = 7,
   // Anything else Chromium offers, such as an extension's keyword.
   WREN_SUGGESTION_OTHER = 8,
+  // One of Chromium's pedals that the app allowed. See Wren_SetPedals.
+  WREN_SUGGESTION_PEDAL = 9,
+  // One of the app's own pedals. The app runs it.
+  WREN_SUGGESTION_APP_PEDAL = 10,
 } WrenSuggestionKind;
 
 // Bits of WrenTextStyle.styles, for drawing a suggestion's text as Chrome does.
@@ -214,8 +294,11 @@ typedef struct WrenSuggestion {
   // The header of the group the suggestion starts or belongs to, such as
   // "Recent searches", if Chrome shows one. "" if there is none.
   const char* group;
-  // The URL the suggestion goes to. "" for one that does not navigate.
+  // The URL the suggestion goes to. "" for a pedal.
   const char* url;
+  // Which pedal it is, a WREN_PEDAL_ name or the ID the app gave its own, by
+  // `kind`. "" for any other suggestion.
+  const char* pedal;
   // The styles of `contents`, in order.
   const WrenTextStyle* contents_styles;
   size_t contents_style_count;
@@ -237,14 +320,19 @@ typedef struct WrenOmnibox {
 WREN_API WrenResult Wren_CopyOmnibox(WrenBrowser* browser,
                                      WrenOmnibox** omnibox);
 
-// Copies the page's favicon for a suggestion of a page, that is of kind URL,
-// HISTORY, BOOKMARK or OPEN_TAB. The PNG is at the largest scale Chromium
-// keeps, 2x on a Mac, to draw at 16 points. Returns the length needed, or 0
-// while there is no icon.
+// Copies a suggestion's picture or icon as a PNG. Returns the length needed,
+// or 0 while there is none.
 //
-// Wren loads the icon from Chromium's favicon store when the suggestion
-// arrives. WREN_CHANGE_OMNIBOX then reports it, with the same
-// WrenOmniboxResult. For the other kinds, the app draws its own icon by kind.
+// - A search engine may send a picture with a suggestion, such as of a person
+//   or a place. It is as large as the engine sent it. Chromium takes only
+//   https pictures, and from an engine other than Google only its own site's.
+// - A suggestion of a page, that is of kind URL, HISTORY, BOOKMARK or OPEN_TAB,
+//   has the page's favicon. It is at the largest scale Chromium keeps, 2x on a
+//   Mac, to draw at 16 points.
+//
+// Wren loads it when the suggestion arrives. WREN_CHANGE_OMNIBOX then reports
+// it, with the same WrenOmniboxResult. For the others, the app draws its own
+// icon by kind.
 WREN_API size_t Wren_CopySuggestionIconPNG(WrenBrowser* browser,
                                            size_t index,
                                            uint8_t* buffer,
@@ -253,18 +341,66 @@ WREN_API size_t Wren_CopySuggestionIconPNG(WrenBrowser* browser,
 // Opens a suggestion as Chrome does when the user chooses it. The app then
 // clears its field and calls Wren_StopOmnibox, as Chrome resets its field.
 //
+// `tab_index` is where WREN_OPEN_NEW_TAB and WREN_OPEN_BACKGROUND_TAB put the
+// tab in the Browser. It is clamped to the Browser's tabs, and kept after the
+// pinned tabs. WREN_INDEX_END leaves the place to Chromium, which puts the tab
+// where Chrome would. The other dispositions ignore it, and so does a popup,
+// whose new tabs open in another Browser.
+//
+// If `tab` is not NULL, it receives the new tab's ID, or WREN_NO_TAB if no new
+// tab opened. An extension's keyword opens none here, because the extension
+// decides later what to open.
+//
 // Returns WREN_ERROR_INVALID_ARGUMENT for an index out of range, and for
-// WREN_OPEN_SWITCH_TO_TAB on a suggestion without has_tab.
+// WREN_OPEN_SWITCH_TO_TAB on a suggestion without has_tab. Returns
+// WREN_ERROR_NOT_ALLOWED for one of the app's own pedals.
 WREN_API WrenResult Wren_OpenSuggestion(WrenBrowser* browser,
                                         WrenOmniboxResult result,
                                         size_t index,
-                                        WrenOpenDisposition disposition);
+                                        WrenOpenDisposition disposition,
+                                        size_t tab_index,
+                                        WrenTabID* tab);
 // Removes a deletable suggestion from where Chromium keeps it, as Chrome's X
 // does. The suggestions then change. Returns WREN_ERROR_NOT_ALLOWED if the
 // suggestion is not deletable.
 WREN_API WrenResult Wren_DeleteSuggestion(WrenBrowser* browser,
                                           WrenOmniboxResult result,
                                           size_t index);
+
+// --- Paste and go -----------------------------------------------------------
+
+// Where pasted or dropped text goes.
+typedef struct WrenTextDestination {
+  // True for a search with the default search engine, false for an address.
+  // Chrome's menu says "Paste and search for" or "Paste and go to" by it.
+  bool is_search;
+  // The address, or the search's results page.
+  const char* url;
+} WrenTextDestination;
+
+// Reads where Wren_OpenText would go with `text` into an owned copy, freed
+// with Wren_Free. It opens nothing, and leaves the Browser's query and
+// suggestions alone.
+//
+// `text` is cleaned up as Chrome cleans a paste. Spaces around it and line
+// breaks in it go, and so does a leading "javascript:". Returns
+// WREN_ERROR_INVALID_ARGUMENT for text that goes nowhere, such as "".
+WREN_API WrenResult Wren_CopyTextDestination(WrenBrowser* browser,
+                                             const char* text,
+                                             WrenTextDestination** destination);
+
+// Opens `text` as Chrome's Paste and Go does, as an address or a search. The
+// Browser's query and suggestions stay as they are. The app resets its field
+// if the page replaces the one the field was about.
+//
+// `tab_index` and `tab` are as for Wren_OpenSuggestion. Returns
+// WREN_ERROR_INVALID_ARGUMENT for text that goes nowhere and for
+// WREN_OPEN_SWITCH_TO_TAB.
+WREN_API WrenResult Wren_OpenText(WrenBrowser* browser,
+                                  const char* text,
+                                  WrenOpenDisposition disposition,
+                                  size_t tab_index,
+                                  WrenTabID* tab);
 
 #ifdef __cplusplus
 }  // extern "C"

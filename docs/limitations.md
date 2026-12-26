@@ -4,36 +4,29 @@ Wren Runtime exposes most of Chromium's browser engine, but several areas are ei
 
 ## Platform support
 
-- **macOS:** Releases run on **macOS 13 or later**, with a package for Apple silicon (`mac-arm64`) and one for Intel (`mac-x64`). An app is built for one or the other; `wren` makes no universal app holding both.
+- **macOS:** Releases run on **macOS 13 or later on Apple silicon** (`mac-arm64`). Intel Macs are not supported (0.8.2 was the last release with an experimental `mac-x64` package).
 - **Windows:** Releases run on **Windows 10 or later on x64** (`windows-x64`), with the Rust SDK and the C API. Windows on Arm is not supported.
 - **Linux:** Not supported.
-
-### Intel Mac differences
-
-The Intel package has every feature the Apple silicon one has, except what needs Apple silicon's hardware:
-
-- **AV1 under FairPlay:** Needs hardware AV1 decoding, which no Intel Mac has.
-- **FairPlay under Rosetta:** An Intel app that opts in to running under Rosetta (see [The `wren` CLI](wren-cli.md#shipping-notes)) offers no FairPlay there, because macOS makes no FairPlay license requests for translated apps. Ship the `mac-arm64` build for Apple silicon.
 
 ### Windows differences (API reference)
 
 When building against the Windows C API or Rust SDK:
 
 - **No Swift SDK:** The Swift SDK is AppKit-based and macOS-only.
-- **DLL entry point:** Windows apps compile as a DLL exporting `WrenAppMain` (`wren::app_main!` in Rust), loaded by Wren Runtime's host executable, which `wren bundle` names and stamps for the app.
-- **No installer:** `wren bundle` makes an app folder; installers are yours, with the sandbox's read access they must grant outside Program Files ([The `wren` CLI](wren-cli.md#installers-and-the-sandboxs-read-access)) and the registration they write ([Registering with Windows](wren-cli.md#registering-with-windows)).
+- **DLL entry point:** Windows apps compile as a DLL exporting `WrenAppMain` (`wren::app_main!` in Rust), loaded by Wren Runtime's host executable (renamed and stamped for your app by `wren bundle`).
+- **No installer:** `wren bundle` outputs an application folder. Your installer is responsible for granting AppContainer sandbox read access outside Program Files (see [Installers and the sandbox's read access](wren-cli.md#installers-and-the-sandboxs-read-access)) and registering the app with Windows (see [Registering with Windows](wren-cli.md#registering-with-windows)).
 - **Views and coordinates:** Native views are child `HWND`s (`SetParent` / `SetWindowPos`). Screen coordinates are physical pixels of the virtual screen; view-local coordinates are device-independent pixels.
 - **No main menu bar:** Shortcuts still work, and `Wren_SetDockMenu` populates the taskbar Jump List.
 - **No Liquid Glass:** `canDrawGlass` is always `false`; pages render their CSS fallback.
 - **No Warn Before Quitting or Dock reopen:** `quitPrompt` and `reopen` never run, and `setQuitWarning` returns `.notAllowed`.
 - **URL launch source:** `openURLs` always reports `.unknown` for `source`.
 - **Keychain:** Both `.system` and `.mock` use Chromium's Windows-protected key; `keychainName` is ignored.
-- **DRM:** PlayReady's software-secure level (SL2000) needs Windows 10 2004 or later on x64, and its hardware-secure level (SL3000) needs Windows 11 with a GPU that supports hardware-secure decryption. The software level has been checked on Windows 11 only.
+- **DRM:** PlayReady's software-secure level (SL2000) requires Windows 10 2004 or later on x64, and hardware-secure PlayReady (SL3000) requires Windows 11 with a GPU that supports hardware-secure decryption. Software-secure PlayReady has been verified on Windows 11 only.
 
 ## DRM
 
 - **No Widevine:** Wren Runtime does not ship Widevine. Enabling `Startup.drm` (experimental) enables FairPlay Streaming on macOS 14.4+ and PlayReady on Windows x64.
-- **PlayReady sessions and Dolby Vision:** PlayReady offers temporary license sessions only, not `persistent-license` ones, at either security level, and offers Dolby Vision only at the hardware-secure level (SL3000).
+- **PlayReady sessions and Dolby Vision:** Both PlayReady security levels support temporary license sessions only (no `persistent-license` sessions). Dolby Vision is available only at the hardware-secure level (SL3000).
 - **Protected video capture:** Protected DRM frames are blanked during screen sharing and in tab screenshots / `<wren-view>.capture()`.
 
 ## Google API keys and services
@@ -46,7 +39,7 @@ When you release the last reference to a Profile that has no open Browsers, Chro
 
 ## Passkeys
 
-Passkeys use iCloud Keychain only in an app signed with Apple's browser passkey entitlement ([Passkeys and Sign in with Apple](startup-and-configuration.md#passkeys-and-sign-in-with-apple-macos)). Chromium's own Touch ID passkeys, kept in the Chromium profile rather than iCloud Keychain, are not available, and neither is Touch ID for Secure Payment Confirmation or for confirming a saved card.
+iCloud Keychain passkeys require signing your app with Apple's restricted browser passkey entitlement (see [Passkeys and Sign in with Apple](startup-and-configuration.md#passkeys-and-sign-in-with-apple-macos)). Chromium's profile-stored Touch ID passkeys (stored in the Chromium profile rather than iCloud Keychain) are not available, nor is Touch ID verification for Secure Payment Confirmation or saved payment cards.
 
 ## Chrome UI surfaces not exposed
 
@@ -69,10 +62,6 @@ Installing and launching web apps is disabled in every Profile (matching Chrome'
 
 - Custom schemes do not yet support request bodies, streaming responses, HTTP redirects, or CORS headers.
 - Starting in Chromium 159, pages on custom schemes do not receive HTML `<datalist>` or form autocomplete popups (Chromium restricts those to `http`, `https`, `data`, and `about`).
-
-## Web views
-
-- `WebView` does not yet expose the page's current URL or title (use `wren.invoke` from the page if your native code needs them).
 
 ## Extensions
 

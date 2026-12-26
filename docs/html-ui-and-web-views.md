@@ -46,10 +46,11 @@ let ui = wren::WebView::new(&profile, "app://ui/index.html", &options)
 
 | Option | Purpose |
 | --- | --- |
-| `kind` | `.page` (ordinary page visible to remote debugging tools) or `.browserUi` (browser chrome, hidden from tab-automation targets) |
+| `kind` | `.page` (ordinary page visible to remote debugging tools) or `.browserUi` (your app's own chrome, hidden from browser-level DevTools automation by default) |
 | `disallowUserDevToolsActivation` | Removes "Inspect" from the web view's context menu so only your app can open its DevTools via `webView.openDevTools()` |
 | `embedsViews` | Enables `<wren-view>` elements inside the page so it can host live tabs and side panels (see [Embedding tabs with `<wren-view>`](wren-view.md)) |
 | `messages` | Exposes `window.wren` (`invoke`, `on`, `pathForFile`) to trusted pages (see [Page and app messaging](page-messaging.md)) |
+| `pageScripts` | Applies the Profile's page styles and scripts to this web view, matching tab behavior (see [Page styles and scripts](page-styles-and-scripts.md)) |
 | `anchors` | Allows `<embed type="application/x-wren-anchor" name="...">` marks for Chromium bubbles |
 | `dragsWindow` | Regions with CSS `app-region: drag` drag the host window like a native title bar (`app-region: no-drag` punches out interactive buttons) |
 | `dragAreaClicks` | Requires `dragsWindow`. Delivers clicks inside `app-region: drag` regions to the page and only starts a window drag once the pointer moves |
@@ -64,7 +65,7 @@ Every privileged capability (`embedsViews`, `messages`, `anchors`, `dragsWindow`
 
 ## Avoiding a blank flash on window open
 
-Watch `webView.changed` (or `.webView` in `AppDelegate.changed`) and wait until `state.drawn == true` before showing your new window, with `webView.view` already inserted and sized inside the window. `state` also tracks `loading`, `loadError`, `crash`, and `devtools`.
+Watch `webView.changed` (or `.webView` in `AppDelegate.changed`) and wait until `state.drawn == true` before showing your new window, with `webView.view` already inserted and sized inside the window. `state` also tracks `loading`, `loadError`, `crash`, and `devtools`. Read `webView.url` and `webView.title` for the current URL and page title (updates emit `.webView` changes).
 
 To reload after a crash or file change, call `try webView.reload()` or `try webView.load(url)`. To move keyboard focus into the web view, call `try webView.focus()`. To inspect your HTML UI during development, call `try webView.openDevTools()` (opens an undocked `.devtools` Browser via `browserOpened`).
 

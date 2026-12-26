@@ -5,9 +5,10 @@
 // Wren: a tab's navigation (C API). Wren.h includes this header. Wren.h also
 // explains threads, handles and strings.
 //
-// This header has the calls that take a tab to a page, back and forward, the
-// watch that asks the app about a tab's navigations (on_navigation), and where
-// a page's new tab or window opens (on_open_tab).
+// This header has the calls that take a tab to a page, back and forward, a
+// tab's back and forward list, the watch that asks the app about a tab's
+// navigations (on_navigation), and where a page's new tab or window opens
+// (on_open_tab).
 
 #ifndef WREN_PUBLIC_WREN_NAVIGATION_H_
 #define WREN_PUBLIC_WREN_NAVIGATION_H_
@@ -20,6 +21,12 @@ extern "C" {
 
 // Loads `url` in the tab.
 WREN_API WrenResult Wren_Navigate(WrenTabID tab, const char* url);
+// Loads `url` in the tab in place of its current page, as location.replace
+// does in a page: the new page takes the old one's entry in the tab's back and
+// forward list, so Back goes to the page before it, if any. Entries after it
+// stay. Until the new page arrives, and if it never does, as for a download,
+// the old page and its entry stay.
+WREN_API WrenResult Wren_ReplacePage(WrenTabID tab, const char* url);
 
 // Each returns WREN_ERROR_NAVIGATION_UNAVAILABLE if there is no page to go to.
 WREN_API WrenResult Wren_GoBack(WrenTabID tab);
@@ -27,6 +34,89 @@ WREN_API WrenResult Wren_GoForward(WrenTabID tab);
 // Reloads the page. Chromium may ask the user before sending a form again.
 WREN_API WrenResult Wren_Reload(WrenTabID tab);
 WREN_API WrenResult Wren_Stop(WrenTabID tab);
+
+// --- A tab's navigation history
+// --------------------------------------------------------
+//
+// A tab's back and forward list, as holding down Chrome's Back button shows
+// it: this tab's pages, oldest first, not the Profile's history
+// (WrenHistory.h). Chromium keeps at most 50 entries a tab, and the session
+// restores them. WREN_TAB_FIELD_NAVIGATION_HISTORY reports each change of the
+// list or of the current entry. A title that comes later is a
+// WREN_TAB_FIELD_TITLE.
+
+typedef struct WrenNavigationEntry {
+  // Valid while the tab has the entry. A discard, a restore and a copy of the
+  // tab give their entries new IDs.
+  WrenNavigationEntryID id;
+  // The page's title, or its URL, shortened as Chrome's menu does, if it has
+  // none.
+  const char* title;
+  const char* url;
+} WrenNavigationEntry;
+
+// A tab's list, as Wren_CopyNavigationHistory returns it.
+typedef struct WrenNavigationHistory {
+  // Every entry. Wren_GoBack and Wren_GoForward skip one that a page added
+  // without a user action, so WrenTabState.can_go_back may be false with
+  // entries before the current one. Wren_GoToNavigationEntry goes to any.
+  const WrenNavigationEntry* entries;
+  size_t entry_count;
+  // The index of the page the tab is on. While the tab goes to another entry,
+  // it is the one it leaves until the new page arrives. WREN_INDEX_END for a
+  // tab that has had no page yet, which has no entries.
+  size_t current;
+} WrenNavigationHistory;
+
+// Reads the tab's list into an owned copy, freed with Wren_Free. Returns
+// WREN_ERROR_TAB_UNAVAILABLE if no open tab has this ID.
+WREN_API WrenResult Wren_CopyNavigationHistory(WrenTabID tab,
+                                               WrenNavigationHistory** history);
+
+// Goes to an entry of the tab, as choosing it from Chrome's menu does. The
+// list stays, and the entry becomes the current one once its page arrives. The
+// page may keep the tab with beforeunload. The current entry loads again.
+//
+// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID.
+// - WREN_ERROR_NAVIGATION_UNAVAILABLE if the tab has no such entry now.
+// - WREN_ERROR_NOT_ALLOWED inside on_popover.
+WREN_API WrenResult Wren_GoToNavigationEntry(WrenTabID tab,
+                                             WrenNavigationEntryID entry);
+
+// Opens an entry of the tab in a new tab of its Browser, as choosing it from
+// Chrome's menu with Command or Control held does. The new tab is a copy of
+// the tab, as Wren_DuplicateTab makes one, with the whole list, on that entry.
+// The tab itself does not move.
+//
+// `options` is as for Wren_AddTab, but the tab goes after the pinned tabs and
+// never between a split's two. It joins a group it lands inside, and the tab's
+// own right after it. NULL `options` puts it right after the tab, active. If
+// `new_tab` is not NULL, it receives the new tab's ID.
+//
+// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID.
+// - WREN_ERROR_NAVIGATION_UNAVAILABLE if the tab has no such entry now.
+// - WREN_ERROR_NOT_ALLOWED if the tab's Browser is not normal, such as a
+//   popup, or is closing, and inside on_popover.
+WREN_API WrenResult Wren_OpenNavigationEntry(WrenTabID tab,
+                                             WrenNavigationEntryID entry,
+                                             const WrenTabOptions* options,
+                                             WrenTabID* new_tab);
+
+// Reads an entry's favicon as a PNG, at the largest scale Chromium keeps, 2x
+// on a Mac. Draw it at 16 points. An entry visited since the launch has its
+// icon. A restored one's comes from the Profile's favicon database. `callback`
+// gets it from the event loop. The call may be made anywhere, inside any
+// callback. `callback` is required, and is not called once the app quits.
+//
+// `callback` gets one of these errors without a picture:
+//
+// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID, or it closes first.
+// - WREN_ERROR_NAVIGATION_UNAVAILABLE if the tab has no such entry.
+// - WREN_ERROR_NO_IMAGE if Chromium knows no icon for the page.
+WREN_API void Wren_ReadNavigationEntryFavicon(WrenTabID tab,
+                                              WrenNavigationEntryID entry,
+                                              WrenTabImageCallback callback,
+                                              void* context);
 
 // --- Watching navigations ---------------------------------------------------
 
@@ -64,7 +154,7 @@ struct WrenNavigationRequest {
 // Not asked:
 //
 // - navigations the app starts with a Wren call, such as Wren_Navigate,
-//   Wren_OpenSuggestion and Wren_OpenBookmarkItem
+//   Wren_OpenSuggestion, Wren_OpenText and Wren_OpenBookmarkItem
 // - a reload, going back or forward, or a discarded or restored page loading
 //   again
 // - a frame inside the page, a fragment or history.pushState, and about:blank
@@ -95,8 +185,8 @@ WREN_API WrenResult Wren_SetTabWatchesNavigations(WrenTabID tab, bool watches);
 // Not asked:
 //
 // - an open the app starts with another Wren call, such as Wren_AddTab,
-//   Wren_OpenSuggestion and Wren_OpenBookmarkItem, and the tab
-//   WREN_NAVIGATION_OPEN_IN_NEW_TAB opens
+//   Wren_OpenSuggestion, Wren_OpenText and Wren_OpenBookmarkItem, and the
+//   tab WREN_NAVIGATION_OPEN_IN_NEW_TAB opens
 // - an extension's, such as chrome.tabs.create
 // - Open Link in Incognito Window, which opens in another Profile, a
 //   window.open into a split view, and Picture-in-Picture

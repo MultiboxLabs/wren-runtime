@@ -92,7 +92,9 @@ WREN_API void Wren_CloseBrowsers(WrenBrowser* const* browsers,
                                  void* context);
 
 WREN_API bool Wren_IsBrowserOpen(WrenBrowser* browser);
-// Returns WREN_NO_BROWSER once the Browser has closed.
+// The Browser's ID, which is also the ID extensions know its window by:
+// chrome.windows.Window.id, and the windowId of its tabs. Returns
+// WREN_NO_BROWSER once the Browser has closed.
 WREN_API WrenBrowserID Wren_GetBrowserID(WrenBrowser* browser);
 WREN_API WrenBrowserType Wren_GetBrowserType(WrenBrowser* browser);
 // Returns the WrenWindowFeatures bits that Chromium's own rule gives the

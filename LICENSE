@@ -3,85 +3,196 @@ Wren Runtime Licence
 Copyright 2026 Avocado and Bear Limited, trading as Multibox Labs.
 All rights reserved.
 
-"Multibox Labs", "we" and "us" mean Avocado and Bear Limited, a company
-incorporated in Hong Kong, which trades as Multibox Labs. "Wren" means the
-Wren runtime in any release: its framework, headers, Swift package, Rust
-crate, page types, the `wren` command, its documents and its samples. "You"
-means the person or organisation that uses Wren. "Your organisation" means
-you, your employees, and contractors working for you.
+"Multibox Labs", "we", and "us" mean Avocado and Bear Limited, a company
+incorporated in Hong Kong, trading as Multibox Labs. "Wren" means the Wren
+Runtime software and materials provided in any release: its framework and
+runtime binaries, headers, Swift package, Rust crate, TypeScript declarations,
+the `wren` command-line tool, documentation, and samples. "You" means the
+individual or legal entity (including any company, organisation, or affiliate)
+exercising rights under this licence. "Your App" means an end-user software
+application that you develop and distribute, which incorporates Wren to
+provide browser or web-view functionality as part of that application, and is
+not itself a general-purpose browser runtime, SDK, framework, or wrapper whose
+primary purpose is to expose Wren's APIs to third-party developers. "Wren
+Browser" means the browser software published at
+https://github.com/MultiboxLabs/wren-browser and any fork, modified version,
+or derivative work of it.
 
-Wren is proprietary software. You may use it only as this licence or a
-written licence from Multibox Labs allows.
+Wren is proprietary software, not open-source software. You may use it only as
+this licence or a separate written licence from Multibox Labs allows. All
+rights not expressly granted are reserved.
 
-1. Developing with Wren
+1. Developing and Distributing Your App
 
-   You may download Wren, install it, and use it to develop, build and test
-   your own apps, on computers that you or your organisation control. Under
-   this section you may not give Wren, or an app that contains it, to anyone
-   outside your organisation.
+   Subject to your full compliance with this licence (including the attribution
+   requirements in Section 2 and the restrictions in Sections 3 and 4),
+   Multibox Labs grants you a non-exclusive, worldwide, royalty-free,
+   revocable, non-transferable, non-sublicensable licence to:
 
-2. Wren Browser
+   (a) download, install, and use Wren to develop, build, and test Your App;
+       and
+   (b) bundle the unmodified runtime components of Wren inside Your App and
+       distribute Your App publicly or privately, for commercial or
+       non-commercial purposes, to end users.
 
-   You may use Wren to build, run, change and test Wren Browser, from
-   https://github.com/MultiboxLabs/wren-browser, and versions of it that you
-   change, and to contribute changes to it. You may not distribute a build of
-   Wren Browser, or of a changed version of it, that contains Wren. Wren
-   Browser's source code is under its own licence, which this licence does
-   not limit.
-
-3. Shipping an app
-
-   To distribute an app that contains Wren to anyone outside your
-   organisation, you need a written licence from Multibox Labs for that app.
-   That licence names the app and sets its terms. Ask for one at
+   No separate written licence is required to distribute Your App under this
+   section. If you need terms different from this licence (for example,
+   distributing Your App without attribution), contact
    licensing@wrenbrowser.com.
 
-4. What you may not do
+2. Required Attribution
 
-   Except as sections 1 to 3 or a written licence from Multibox Labs allow,
-   you may not copy, distribute, sublicense, sell, rent or lend Wren, or
-   publish it apart from an app. You may not remove or change its notices.
-   You may not reverse engineer, decompile or disassemble Wren, except where
-   the law allows it despite this term, or where a licence in section 6
-   allows it.
+   Whenever you distribute Your App to anyone outside your own development
+   environment, you must provide clear, readable attribution to Wren Runtime in
+   both of the following places:
 
-5. Ownership
+   (a) Inside Your App: in Your App's "About" window, credits screen, or
+       legal/open-source notices (or, if Your App has no graphical interface,
+       in its bundled documentation or version/help legal output), display a
+       visible notice stating that Your App is built with or powered by Wren
+       Runtime and linking to https://github.com/MultiboxLabs/wren-runtime
+       (for example: "Built with Wren Runtime" linking to
+       https://github.com/MultiboxLabs/wren-runtime). You must also include a
+       copy of this licence (LICENSES/Wren.txt) with Your App alongside the
+       third-party notices required under Section 6.
 
-   Multibox Labs owns Wren. This licence grants only the rights it states.
-   It grants no right in the names "Wren" and "Multibox Labs" or in their
-   logos.
+   (b) Public website or repository: if Your App has a public website, download
+       page, store listing, or public source repository, display a clear
+       attribution naming Wren Runtime with a clickable link to
+       https://github.com/MultiboxLabs/wren-runtime on that website, download
+       page, store listing, or repository README.
 
-6. Other software in Wren
+   Attribution must remain intact, legible, and truthful, and must not state or
+   imply that Multibox Labs created, sponsors, or endorses Your App.
 
-   Wren contains Chromium and other software under their own licences, whose
-   notices are in each release's LICENSES folder. Those licences, not this
-   one, govern those parts, and nothing in this licence limits your rights
-   under them. Where a part is under the GNU Lesser General Public License,
-   you may change that part, and reverse engineer Wren to debug your
-   changes. The source of each such part that Wren changes is published with
-   each release, as LICENSES/Source.txt says.
+3. Wren Browser
 
-7. No warranty
+   You may use Wren to build, run, modify, and test Wren Browser for personal
+   or internal use, and to contribute changes to Wren Browser. Notwithstanding
+   Section 1, this licence does not grant any right to distribute, publish, or
+   make available to third parties any build of Wren Browser (or any modified,
+   forked, or rebranded version of Wren Browser) that contains or bundles Wren.
+   Wren Browser's source code is governed by its own licence, which this
+   licence does not limit.
 
-   Wren is provided "as is", without warranty of any kind, express or
-   implied, including warranties of merchantability, fitness for a
-   particular purpose and non-infringement.
+4. Restrictions
 
-8. Limitation of liability
+   Except as expressly permitted by Sections 1 to 3 or a separate written
+   licence from Multibox Labs, you may not:
 
-   To the extent the law allows, Multibox Labs is not liable for any damage
-   that arises from Wren or its use, whether direct, indirect, incidental or
-   consequential, including lost profits and lost data, even if it was told
-   that such damage could happen.
+   (a) copy, publish, distribute, host, mirror, sublicense, sell, rent, lease,
+       or lend Wren on a standalone basis or apart from Your App;
+   (b) repackage, wrap, or expose Wren (or its C, Swift, Rust, or JavaScript
+       APIs) as a library, SDK, framework, developer tool, or runtime for third
+       parties to build their own applications on;
+   (c) modify, patch, or create derivative works of Wren's binaries, or strip,
+       alter, obscure, or remove any copyright, licence, trademark, or
+       attribution notices in Wren (except for modifications permitted by an
+       open-source licence under Section 6);
+   (d) reverse engineer, decompile, disassemble, or attempt to derive the
+       source code of Wren, except to the extent that applicable law expressly
+       permits it despite this restriction, or as permitted for LGPL components
+       under Section 6; or
+   (e) use Wren in any way that violates applicable law.
 
-9. Ending
+5. Ownership, Patents, and Trademarks
 
-   This licence ends at once if you break it. You must then stop using Wren
-   and delete every copy you have. Sections 5, 7, 8 and 10 continue after it
-   ends.
+   Multibox Labs owns all right, title, and interest in and to Wren, including
+   all intellectual property rights. This licence grants only the limited
+   rights expressly stated here; no other rights are granted by implication,
+   estoppel, or otherwise.
 
-10. Law
+   This licence grants no right to use the names "Wren", "Wren Runtime", "Wren
+   Browser", or "Multibox Labs", or any of our logos or trademarks, except the
+   narrow right to use the name "Wren Runtime" strictly as required to give
+   attribution under Section 2. You may not use our marks in the name of Your
+   App or in any way that suggests endorsement or affiliation.
 
-   This licence is governed by the laws of the Hong Kong Special
-   Administrative Region. Its courts have exclusive jurisdiction over any
-   dispute about it.
+   Wren includes support for third-party media codecs (such as H.264, AAC, and
+   HEVC). Multibox Labs does not grant any patent licence for third-party
+   standards or codecs; obtaining any required codec or patent licences for
+   distributing Your App is solely your responsibility.
+
+6. Other Software in Wren
+
+   Wren contains Chromium and other open-source and third-party software under
+   their own licences, whose notices are in each release's LICENSES folder
+   (Chromium.txt, third-party.txt, credits.html, and Source.txt). Those
+   licences, not this one, govern those components, and nothing in this licence
+   limits your rights under them. You must comply with those third-party
+   licences, including distributing their required notices with Your App.
+
+   Where a component is licensed under the GNU Lesser General Public License
+   (LGPL), you may modify that component for your own use and reverse engineer
+   Wren to the extent necessary to debug your modifications to it. The source
+   code of modified LGPL and MPL components is published with each release, as
+   LICENSES/Source.txt describes.
+
+7. No Warranty
+
+   WREN IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND,
+   EXPRESS, IMPLIED, OR STATUTORY, INCLUDING ANY IMPLIED WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, ACCURACY, QUIET
+   ENJOYMENT, OR NON-INFRINGEMENT. WE DO NOT WARRANT THAT WREN WILL BE
+   UNINTERRUPTED, ERROR-FREE, SECURE, OR COMPATIBLE WITH ANY SYSTEM OR FUTURE
+   RELEASE. WE HAVE NO OBLIGATION TO PROVIDE SUPPORT, UPDATES, OR MAINTENANCE.
+
+8. Limitation of Liability
+
+   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL
+   MULTIBOX LABS, ITS AFFILIATES, DIRECTORS, OFFICERS, EMPLOYEES, OR LICENSORS
+   BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+   PUNITIVE, OR CONSEQUENTIAL DAMAGES (INCLUDING LOSS OF PROFITS, REVENUE,
+   DATA, GOODWILL, OR BUSINESS INTERRUPTION) ARISING OUT OF OR RELATING TO WREN
+   OR THIS LICENCE, HOWEVER CAUSED AND UNDER ANY THEORY OF LIABILITY (CONTRACT,
+   TORT, NEGLIGENCE, STRICT LIABILITY, OR OTHERWISE), EVEN IF ADVISED OF THE
+   POSSIBILITY OF SUCH DAMAGES.
+
+   TO THE EXTENT ANY LIABILITY CANNOT BE EXCLUDED UNDER APPLICABLE LAW,
+   MULTIBOX LABS' TOTAL AGGREGATE LIABILITY ARISING OUT OF OR RELATING TO WREN
+   OR THIS LICENCE SHALL NOT EXCEED FIFTY US DOLLARS (USD 50).
+
+9. Indemnification
+
+   You are solely responsible for Your App and its compliance with applicable
+   laws and third-party rights. You agree to indemnify and hold harmless
+   Multibox Labs and its affiliates, officers, directors, and employees from
+   any third-party claims, damages, liabilities, and reasonable legal costs
+   arising out of Your App, your distribution or use of Your App, or your
+   breach of this licence.
+
+10. Termination
+
+   Your rights under this licence terminate automatically and without notice if
+   you breach any of its terms. Upon termination, you must immediately stop
+   using and distributing Wren (and any builds of Your App containing Wren) and
+   delete all copies of Wren in your possession or control. Copies of Your App
+   lawfully distributed to end users before termination may continue to be used
+   by those end users.
+
+   Sections 5, 6, 7, 8, 9, 10, 11, and 12 survive termination.
+
+11. Governing Law and Jurisdiction
+
+   This licence is governed by and construed in accordance with the laws of the
+   Hong Kong Special Administrative Region, without regard to its
+   conflict-of-law principles. The courts of the Hong Kong Special
+   Administrative Region have exclusive jurisdiction over any dispute arising
+   out of or relating to this licence or Wren.
+
+12. General
+
+   Entire agreement: this licence (together with any separate written licence
+   you sign with Multibox Labs) is the entire agreement between you and
+   Multibox Labs regarding Wren.
+
+   Severability: if any provision of this licence is held invalid or
+   unenforceable, that provision will be enforced to the maximum extent
+   permitted and the remaining provisions will remain in full force and effect.
+
+   No waiver: failure by Multibox Labs to enforce any provision of this licence
+   is not a waiver of that provision or any other right.
+
+   Future releases: each release of Wren is licensed under the licence shipped
+   with that release; Multibox Labs may change the licence terms for future
+   releases.

@@ -103,10 +103,10 @@ typedef struct WrenMenuItem {
   const char* id;
   // Required for APP and SUBMENU, and shown as given. For ROLE, CHROMIUM,
   // PAGE and a SUBMENU with a role, NULL gives the label the system's,
-  // Chrome's own or Chromium's menu uses, in the user's language. A CHROMIUM
-  // command no menu of Chrome's labels needs one: SELECT_TAB_1 to
-  // SELECT_LAST_TAB, MOVE_TAB_NEXT, MOVE_TAB_PREVIOUS, the three group
-  // commands, PAGE_PASSWORDS, INSPECT_DEVICES and CLOSE_FIND.
+  // Chrome's own or Chromium's menu uses, in the user's language
+  // (Wren_CopyMenuRoleLabel, Wren_CopyChromiumCommandLabel). A CHROMIUM
+  // command Chrome has no label for needs one: SELECT_TAB_1 to
+  // SELECT_LAST_TAB, MOVE_TAB_NEXT, MOVE_TAB_PREVIOUS and PAGE_PASSWORDS.
   const char* label;
 
   bool disabled;
@@ -157,6 +157,22 @@ WREN_API WrenResult Wren_SetMainMenu(const WrenMenuItem* items, size_t count);
 // Wren_SetMainMenu set has this ID, or if `item` breaks a rule.
 WREN_API WrenResult Wren_UpdateMainMenuItem(const char* id,
                                             const WrenMenuItem* item);
+
+// Copies the label a main menu's item or submenu with `role` has when the app
+// gives none into `buffer`, in the user's language and as UTF-8, and returns
+// the size it needs, its NUL included. An app that draws its own menu, as on
+// Windows, which has no menu bar, shows it there.
+//
+// It has no "&" for a mnemonic. Wren promises a label, never its words, which
+// differ between macOS and Windows: QUIT's is Exit on Windows, and ZOOM's
+// Maximize.
+//
+// Copies an empty string for NONE, an unknown value, and on Windows a role it
+// does not have: HIDE, HIDE_OTHERS, SHOW_ALL, BRING_ALL_TO_FRONT,
+// START_SPEAKING, STOP_SPEAKING, SERVICES and WINDOW.
+WREN_API size_t Wren_CopyMenuRoleLabel(WrenMenuRole role,
+                                       char* buffer,
+                                       size_t size);
 
 // --- The Dock menu ----------------------------------------------------------
 

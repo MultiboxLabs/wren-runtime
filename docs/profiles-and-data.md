@@ -117,19 +117,10 @@ profile.cookies(Some(&filter), |result| {
 });
 
 let cookie = wren::Cookie {
-    name: "session".into(),
-    value: "abc123".into(),
-    domain: "example.com".into(),
-    path: "/".into(),
-    created_ms: 0,
-    expires_ms: 0,
-    last_access_ms: 0,
     secure: true,
     http_only: true,
     same_site: wren::CookieSameSite::Lax,
-    priority: wren::CookiePriority::Medium,
-    partition_site: None,
-    partition_cross_site_ancestor: false,
+    ..wren::Cookie::new("session", "abc123", "example.com")
 };
 profile.set_cookies(&[cookie], |_result| {});
 

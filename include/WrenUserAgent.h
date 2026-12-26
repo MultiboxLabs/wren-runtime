@@ -107,8 +107,8 @@ WREN_API WrenResult Wren_SetUserAgentRules(const WrenUserAgentRule* rules,
 
 // Sets the user agent of `tab`'s pages, ahead of the site rules, from its next
 // load. Wren copies it. NULL clears it. The setting lasts as long as the tab,
-// through a discard. A duplicate of the tab, a popup it opens and a tab
-// restored from it start without it.
+// through a discard and a move, a popup's tab's too. A duplicate of the tab, a
+// popup it opens and a tab restored from it start without it.
 //
 // Returns WREN_ERROR_TAB_UNAVAILABLE for an unknown tab, and
 // WREN_ERROR_INVALID_ARGUMENT for an invalid user agent, which leaves the

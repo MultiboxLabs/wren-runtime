@@ -16,7 +16,7 @@ Standard anchor names (`WREN_ANCHOR_*` in `WrenToolbar.h`):
 | Anchor name | Used by |
 | --- | --- |
 | `location` | The site icon in your address field: page info, permission prompts, device choosers |
-| `address-field` | Your whole address field: content-setting bubbles, the bookmark star, opening the page in an app, Chromium's find bar, and each feature below that has no anchor set |
+| `address-field` | Your whole address field: content-setting bubbles, the bookmark star, opening the page in an app, Chromium's find bar, and any feature below that does not have its own anchor set |
 | `extensions` | Extensions menu, and popups of extensions without their own button |
 | `extension:<id>` | That extension's popup and dialogs (falls back to `extensions`) |
 | `passwords` | Saving and managing passwords |
@@ -114,7 +114,7 @@ Page-state APIs (`site`, `extensionsSite`, `zoom`, `findInfo`, `pageBookmark`, `
 
 ## The look of Chromium's dialogs and popovers
 
-The dialogs and popovers Chromium draws itself, such as a page's `alert()` and `confirm()`, permission prompts, page info, password prompts, the certificate viewer, and the bubble that says how to leave full screen, can take the platform's look instead of Chromium's. Set it once at startup:
+Chromium's built-in dialogs and popovers (including JavaScript `alert()` and `confirm()`, permission prompts, page info, password prompts, the certificate viewer, and the fullscreen exit toast) can use native platform styling instead of Chromium's default theme. Configure this once at startup:
 
 **Swift**
 
@@ -128,11 +128,13 @@ startup.dialogLook = .platform
 startup.dialog_look = DialogLook::Platform;
 ```
 
-- They take the system's dialog background, your user's accent colour for the default button, and a neutral fill for other buttons, in light and dark. The accent follows your user's settings while the app runs.
-- Every dialog has rounded corners, the certificate viewer included, as rounded as a macOS alert or a Windows 11 dialog. The full-screen bubble is a compact rounded rectangle.
-- In Windows high contrast, Chromium's high contrast colours stay.
-- The default, `.chromium` (`DialogLook::Chromium`), keeps Chromium's look.
-- It doesn't change Chromium's pages, such as Settings, or the popovers you draw yourself from their data.
+With `.platform` (`DialogLook::Platform`):
+
+- Dialogs use the operating system's dialog background, the user's system accent color for the primary button, and neutral fills for secondary buttons in both light and dark mode. Accent colors update live if the user changes system settings while your app is running.
+- Every dialog (including the certificate viewer) has rounded corners matching native macOS alerts and Windows 11 dialogs. The fullscreen exit bubble renders as a compact rounded rectangle.
+- Windows High Contrast mode preserves Chromium's high-contrast colors.
+- The default, `.chromium` (`DialogLook::Chromium`), keeps Chromium's standard styling.
+- This option does not change `chrome://` pages (such as Settings) or custom popovers drawn by your app.
 
 ## Unstable UI text (`WrenUnstableUI.h`)
 

@@ -66,14 +66,6 @@ WREN_API size_t Wren_CopyTabText(WrenTabID tab,
                                  char* buffer,
                                  size_t size);
 
-typedef struct WrenTabOptions {
-  // Where to insert the tab. WREN_INDEX_END, or an index past the end, adds it
-  // at the end.
-  size_t index;
-
-  bool activate;
-} WrenTabOptions;
-
 // Adds a tab showing `url`. If `url` is NULL or empty, the tab shows
 // Chromium's New Tab page. NULL `options` adds an active tab at the end. If
 // `tab` is not NULL, it receives the new tab's ID.
@@ -346,8 +338,8 @@ typedef struct WrenTabState {
   bool can_go_back;
   bool can_go_forward;
   bool pinned;
-  // True if Chromium discarded the page to save memory. Activating or
-  // reloading the tab loads it again.
+  // True if Chromium, an extension or Wren_DiscardTab discarded the page to
+  // save memory. Activating or reloading the tab loads it again.
   bool discarded;
   // All zero if the tab is in no group.
   WrenTabGroupID group;
@@ -622,9 +614,9 @@ WREN_API WrenResult Wren_MovePopupTabToBrowser(WrenTabID tab,
                                                WrenBrowser* target,
                                                const WrenTabOptions* options,
                                                WrenTabID* moved_tab);
-// Receives the new Browser of Wren_MovePopupTabToNewBrowser, with one
-// reference, and the moved tab's new ID. On an error, `browser` is NULL and
-// `tab` is WREN_NO_TAB.
+// Receives the new Browser of Wren_MovePopupTabToNewBrowser or
+// Wren_MoveTabToNewPopup, with one reference, and the moved tab's new ID. On an
+// error, `browser` is NULL and `tab` is WREN_NO_TAB.
 typedef void (*WrenMovedTabCallback)(void* context,
                                      WrenResult result,
                                      WrenBrowser* browser,
@@ -634,14 +626,70 @@ typedef void (*WrenMovedTabCallback)(void* context,
 // and active. The app shows the new Browser as it shows one it creates
 // (Wren_CreateBrowser). on_browser_opened does not run for it.
 //
-// `callback` runs from the event loop. The errors are those of
-// Wren_MovePopupTabToBrowser, and WREN_ERROR_NOT_ALLOWED if Chromium's policy
-// forbids a new window for the Profile.
+// `callback` runs from the event loop, before on_browser_closed reports the
+// popup. The errors are those of Wren_MovePopupTabToBrowser, and
+// WREN_ERROR_NOT_ALLOWED if Chromium's policy forbids a new window for the
+// Profile.
 WREN_API void Wren_MovePopupTabToNewBrowser(WrenTabID tab,
                                             WrenMovedTabCallback callback,
                                             void* context);
 
+// Moves a tab of a normal Browser into a new popup Browser of its Profile, as
+// its only tab. The page does not load again: it keeps its history, its state
+// and window.opener. A dialog over the page and its DevTools come with it.
+// Wren_MovePopupTabToBrowser and Wren_MovePopupTabToNewBrowser move it back.
+//
+// As there, the tab becomes a new tab, with a new ID and a new view. Its
+// persistent ID (WREN_TAB_TEXT_PERSISTENT_ID) stays the same.
+//
+// - The popup is a WREN_BROWSER_POPUP as Wren_CreatePopupBrowser makes it,
+//   with `x`, `y`, `width` and `height` as there. The app shows it, and
+//   on_browser_opened does not run for it.
+// - The tab leaves its group and its split, and is not pinned. An app that
+//   puts it back in its place remembers the place.
+// - A page in full screen leaves it.
+// - A Browser left with no tabs closes. on_browser_closed reports it, after
+//   `callback` has given the app the popup.
+//
+// `callback` runs from the event loop. Nothing moves on an error:
+//
+// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID.
+// - WREN_ERROR_CLOSED if the tab's Browser is closing.
+// - WREN_ERROR_NOT_ALLOWED if the tab's Browser is not normal, if the tab is
+//   in a Wren_CloseTabs request, if Chromium's policy forbids a new window for
+//   the Profile, and inside on_popover.
+// - WREN_ERROR_INVALID_ARGUMENT for a size below 0 or not a number.
+WREN_API void Wren_MoveTabToNewPopup(WrenTabID tab,
+                                     double x,
+                                     double y,
+                                     double width,
+                                     double height,
+                                     WrenMovedTabCallback callback,
+                                     void* context);
+
 // --- A tab's renderer -------------------------------------------------------
+
+// Discards the tab's page to free its memory, as chrome.tabs.discard does.
+// The tab keeps its ID, its view, its history, its title and its favicon, and
+// loads its page again when it is activated or reloaded. What the page held
+// in memory is lost. WrenTabState.discarded and unloaded read true once the
+// call returns, and WREN_TAB_FIELD_DISCARDED reports it. A tab discarded
+// already stays so, and the call returns WREN_OK.
+//
+// The page is not asked: its beforeunload does not run, and sound, a call or
+// a half-filled form does not stop it. An app that discards tabs by itself
+// reads WrenTabState first, such as alerts, media, devtools and
+// may_ask_before_close.
+//
+// - WREN_ERROR_TAB_UNAVAILABLE if no open tab has the ID.
+// - WREN_ERROR_NOT_ALLOWED for a tab that would be left blank on screen: its
+//   Browser's active tab, the other tab of the active tab's split, and one
+//   whose page is visible, such as in a <wren-view>. A popup's tab is always
+//   its active one.
+// - WREN_ERROR_NOT_ALLOWED if the tab is in a Wren_CloseTabs request, if its
+//   Browser is in a Wren_CloseBrowsers request or closing, while a quit is
+//   under way, and inside on_popover.
+WREN_API WrenResult Wren_DiscardTab(WrenTabID tab);
 
 // Ends the renderer process of the tab's page, as Chrome's task manager's End
 // Process does. The page's state reads WREN_TAB_CRASH_KILLED, and
@@ -767,7 +815,8 @@ WREN_API WrenResult Wren_CopyTabs(WrenBrowser* browser, WrenTabs** tabs);
 // - The view stays the same for the whole life of the tab. That includes when
 //   Chromium replaces the page inside it by discarding it, and when the tab
 //   moves to another Browser. A popup's tab that moves to a normal Browser
-//   becomes a new tab, with a new view (Wren_MovePopupTabToBrowser).
+//   becomes a new tab, with a new view (Wren_MovePopupTabToBrowser), and so
+//   does a tab that moves to a popup (Wren_MoveTabToNewPopup).
 
 // Returns the tab's view, or NULL. Borrowed, and valid until the tab closes.
 WREN_API void* Wren_GetTabView(WrenTabID tab);
@@ -787,8 +836,12 @@ WREN_API WrenResult Wren_FocusTab(WrenTabID tab);
 // DevTools stays with the page it inspects. Docked, it is part of the tab's
 // view. DevTools' own dock menu moves it to another side, or to a window of
 // its own, and back. That window is a WREN_BROWSER_DEVTOOLS Browser, which
-// reaches on_browser_opened. Only tabs of a normal Browser can dock DevTools.
-// For any other tab, DevTools always opens in its own window.
+// reaches on_browser_opened.
+//
+// Only DevTools opened for a tab of a normal Browser can dock. For any other
+// tab, it opens in its own window and stays in one, also once a popup's tab
+// moves to a normal Browser: close it and open it again to dock it. DevTools
+// docked to a tab stays docked when the tab moves to a popup.
 
 // Opens DevTools for the tab, docked on the side `place` names, or in its own
 // window for WREN_DEVTOOLS_UNDOCKED. WREN_DEVTOOLS_CLOSED opens it where

@@ -418,6 +418,29 @@ struct WrenProfileExtensionsRequest {
   size_t count;
 };
 
+// --- Extensions' tab IDs ----------------------------------------------------
+//
+// Extensions name a tab by a number of their own, chrome.tabs.Tab.id, which is
+// not its WrenTabID. These calls go from one to the other, as for a tab an
+// extension names in a native message. A Browser needs no such call:
+// Wren_GetBrowserID is the windowId extensions see.
+//
+// Look a tab up when it is needed, and do not keep the pair. Either ID can
+// change while the other stays: a discard can give the tab a new extension
+// tab ID, and Wren_MovePopupTabToBrowser gives it a new WrenTabID.
+
+// No tab, as chrome.tabs.TAB_ID_NONE.
+#define WREN_NO_EXTENSION_TAB (-1)
+
+// Returns the open tab that extensions know by `extension_tab_id`, or
+// WREN_NO_TAB if there is none. It finds tabs of every Profile, off-the-record
+// ones included, whichever the extension can see. An ID from an extension's
+// message is input: check the tab's Profile where it matters.
+WREN_API WrenTabID Wren_FindTabByExtensionTabID(int32_t extension_tab_id);
+// Returns the ID extensions know the tab by now, or WREN_NO_EXTENSION_TAB if
+// no open tab has this WrenTabID.
+WREN_API int32_t Wren_GetExtensionTabID(WrenTabID tab);
+
 // --- Native messaging -------------------------------------------------------
 //
 // An extension written for Chrome talks to a program on the computer through

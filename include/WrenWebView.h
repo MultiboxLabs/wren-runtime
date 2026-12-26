@@ -52,8 +52,9 @@ typedef enum WrenWebViewKind {
   WREN_WEB_VIEW_PAGE = 0,
   // The browser's own UI ("browser_ui"), as Chromium's WebUI browser calls
   // its own pages. It is not offered as a tab. So a tool that drives the
-  // user's tabs does not find it there. A tool that wants it attaches to it by
-  // ID.
+  // user's tabs does not find it there. A tool on Chromium's remote debugging
+  // port can still attach to it by ID. A session of the app's own is refused
+  // it, unless allowed (WrenBrowserDevToolsOptions).
   WREN_WEB_VIEW_BROWSER_UI = 1,
 } WrenWebViewKind;
 
@@ -99,6 +100,9 @@ typedef struct WrenWebViewOptions {
   // If true, the view's own pages read a trackpad scroll's phases, and hear
   // its fingers land and lift and its glide end. See "Scroll phases".
   bool wheel_phases;
+  // If true, the view's pages get the Profile's styles and scripts, as a tab's
+  // do. See WrenPageScripts.h.
+  bool page_scripts;
 } WrenWebViewOptions;
 
 // Makes a web view in `profile` and starts loading `url`. `options` may be
@@ -187,6 +191,21 @@ typedef struct WrenWebViewState {
 // view's page has ended.
 WREN_API WrenResult Wren_GetWebViewState(WrenWebView* view,
                                          WrenWebViewState* state);
+
+// The page a web view shows. Strings are UTF-8.
+typedef struct WrenWebViewPage {
+  // As WrenTabInfo.url and title are for a tab: the address of a load the app
+  // started counts at once, and of one a page started once it arrives.
+  const char* url;
+  const char* title;
+} WrenWebViewPage;
+
+// Reads the page's URL and title into an owned copy, freed with Wren_Free.
+// WREN_CHANGE_WEB_VIEW reports a change of either, also one a page makes
+// without loading, with history.pushState or document.title. Returns
+// WREN_ERROR_CLOSED once the view's page has ended.
+WREN_API WrenResult Wren_CopyWebViewPage(WrenWebView* view,
+                                         WrenWebViewPage** page);
 
 // Loads the page again at the address it has now, as Wren_Reload does for a
 // tab. Use it after a crash, a failed load, or a change to the page's files.
@@ -312,9 +331,17 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 //   view's frame shows the page's last frame until then, so a size that
 //   changes on every frame doesn't wait at each.
 // - The element's whenDrawn() resolves true once its page has drawn at the
-//   element's size, as laid out when it is called, and that frame is on
-//   screen. It resolves false for an element that shows nothing, a hidden,
-//   discarded or crashed page, or no such frame within 1 s.
+//   element's size, as laid out when it is called. A frame that is slow for
+//   the GPU to draw may reach the screen a little later. It resolves false
+//   for an element that shows nothing, a hidden, discarded or crashed page,
+//   or no such frame within 1 s.
+// - With the element's transparent set, its page is see-through wherever it
+//   paints nothing: the web view's own page shows there, as the window does
+//   behind a view made with `transparent`. What the page paints still covers,
+//   CSS backgrounds included. It may change at any time, and holds for each
+//   page the tab loads. Without it, as by default, such a page is white, or
+//   dark for a dark colour scheme, as in Chrome. Clicks on the see-through
+//   parts still go to the tab. A page that leaves the element is opaque again.
 // - The page learns the IDs from the app, in its address or by asking (see
 //   "Messages").
 // - The element's capture() gives the page a picture of the page it shows,
@@ -491,13 +518,15 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 // is captured, as in screen sharing, or in a frame that Chromium draws without
 // Core Animation layers. It does that for the whole window while the view's
 // page has too many layers to give each one its own, or a backdrop-filter that
-// Core Animation cannot draw: one with url() or drop-shadow(), on an element
-// with a mask, a clip-path or a filter, or on corners of different radii. A
-// backdrop-filter of blur() and colour filters on any other element draws with
-// Core Animation, beside the glass, and sees glass beneath it. It blurs what
-// is behind it in the window, so in a transparent page it blurs the window
-// behind the view too, as glass does. A tab or side panel the page shows
-// draws apart from it, so a website there never stops the page's glass.
+// Core Animation cannot draw: one with url() or drop-shadow(), or on an element
+// with a mask, a clip-path or a filter. A backdrop-filter of blur() and colour
+// filters on any other element draws with Core Animation, beside the glass,
+// and sees glass beneath it. It fills the element's border-shape, so a popover
+// and its arrow can blur as one: make the box large enough to hold the arrow,
+// as a background paints only within it. It blurs what is behind it in the
+// window, so in a transparent page it blurs the window behind the view too, as
+// glass does. A tab or side panel the page shows draws apart from it, so a
+// website there never stops the page's glass.
 //
 // Every page in the view may use glass, in every frame and of any origin: it
 // changes only how the page's own pixels draw. The properties do not exist in

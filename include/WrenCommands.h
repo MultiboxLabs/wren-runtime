@@ -165,6 +165,27 @@ WREN_API WrenResult Wren_RunChromiumCommand(WrenBrowser* browser,
 WREN_API bool Wren_IsChromiumCommandEnabled(WrenBrowser* browser,
                                             WrenChromiumCommand command);
 
+// Copies Chrome's label for `command` into `buffer`, in the user's language and
+// as UTF-8, and returns the size it needs, its NUL included. An app shows it in
+// a menu it draws, a command palette or a list of shortcuts. A main menu's
+// CHROMIUM item without a label shows the same one (WrenMenus.h).
+//
+// It has no "&" for a mnemonic. Wren promises a label, never its words, which
+// differ between macOS and Windows and may change in any release.
+//
+// The label is the command's, whatever the Browser's state: PIN_TAB's does not
+// become Unpin while the tab is pinned. NEW_TAB_TO_RIGHT's and
+// CLOSE_TABS_TO_RIGHT's name the side for horizontal tabs, the left in a
+// right-to-left language. An app with vertical tabs gives its own.
+//
+// Copies an empty string for NONE, an unknown value, and a command Chrome has
+// no label for: SELECT_TAB_1 to SELECT_LAST_TAB, MOVE_TAB_NEXT,
+// MOVE_TAB_PREVIOUS and PAGE_PASSWORDS, and on Windows also SELECT_NEXT_TAB,
+// SELECT_PREVIOUS_TAB, FIND_NEXT and FIND_PREVIOUS.
+WREN_API size_t Wren_CopyChromiumCommandLabel(WrenChromiumCommand command,
+                                              char* buffer,
+                                              size_t size);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif

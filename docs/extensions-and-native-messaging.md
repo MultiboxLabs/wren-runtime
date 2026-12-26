@@ -20,7 +20,7 @@ Read a Profile's installed extensions with `try profile.extensions()` (enables `
 
 Each normal Browser exposes the active tab's extension action buttons via `try browser.extensionActions()` (reported by `.extensionActions`):
 
-- Each `ExtensionActionInfo` has the action's `id`, `name`, `tooltip`, `badge`, and `state`: whether it is enabled, pinned (or pinned by policy), its badge colours, and whether its popup is open or popped out.
+- Each `ExtensionActionInfo` has the action's `id`, `name`, `tooltip`, `badge`, and `state`: whether it is enabled, pinned (or pinned by policy), its badge colors, and whether its popup is open or popped out.
 - Render the action's current icon (which updates per tab) with `browser.extensionActionIconPNG(id, points:scale:)`.
 - Handle user clicks:
   - Left click: `try browser.clickExtensionAction(id)` (runs the action or opens the extension's popup anchored at `extension:<id>`).
@@ -166,6 +166,49 @@ Important details:
 - Handlers run on the main thread from the event loop, so you can call any Wren Runtime API inside them.
 - Treat incoming JSON as untrusted input.
 - Any host name _not_ listed in `Startup.nativeHosts` falls back to Chromium's normal on-disk native messaging host lookup.
+
+### Mapping extension tab IDs to Wren Runtime tabs
+
+Chrome extensions identify tabs using `chrome.tabs.Tab.id`, which is a different number from Wren Runtime's `BrowserTab` ID. Include the extension's `tabId` in the native message and look up the matching `BrowserTab` when the message arrives.
+
+Because content scripts cannot open native ports directly, forward the message through the extension's service worker, which receives the source tab as `sender.tab`:
+
+```js
+chrome.runtime.onMessage.addListener((message, sender) => {
+  chrome.runtime.sendNativeMessage("com.example.mybrowser.helper", {
+    tabId: sender.tab?.id,
+  });
+});
+```
+
+**Swift**
+
+```swift
+func tab(fromExtension tabID: Int, on port: NativePort) -> BrowserTab? {
+    guard let tab = BrowserTab(extensionTabID: tabID),
+        let profile = tab.browser?.profile, profile == port.profile
+    else { return nil }
+    return tab
+}
+```
+
+**Rust**
+
+```rust
+fn tab_from_extension(
+    mt: wren::MainThread,
+    tab_id: i32,
+    port: &wren::NativePort,
+) -> Option<wren::BrowserTab> {
+    let tab = wren::BrowserTab::from_extension_tab_id(mt, tab_id)?;
+    (tab.browser()?.profile() == port.profile()).then_some(tab)
+}
+```
+
+- **Verify the Profile:** The lookup searches across all open Profiles, so always check that the resolved tab belongs to `port.profile`. Because `port.profile` is never an off-the-record Profile, checking `profile == port.profile` also rejects incognito tabs; if your extension supports incognito mode, compare `profile.original ?? profile` instead.
+- **Reverse lookup:** Read `tab.extensionTabID` (`tab.extension_tab_id()` in Rust) when sending a tab ID from your app back to an extension.
+- **Do not cache the mapping:** Discarding a tab can change its extension tab ID, and moving a popup tab into a normal Browser assigns a new `BrowserTab` ID.
+- **Window IDs:** `browser.id` already matches the `windowId` reported to extensions.
 
 ## Header reference
 
