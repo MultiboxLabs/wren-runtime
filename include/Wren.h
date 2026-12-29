@@ -100,7 +100,7 @@ extern "C" {
 // WrenUnstableUI.h has its own version, WREN_UNSTABLE_UI_VERSION. Set
 // WrenStartup.api_version to this. Wren_Main refuses any other version. The
 // Compatibility guide has the details.
-#define WREN_API_VERSION 120
+#define WREN_API_VERSION 123
 
 typedef struct WrenProfile WrenProfile;
 typedef struct WrenBrowser WrenBrowser;

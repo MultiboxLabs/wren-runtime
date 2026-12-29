@@ -55,19 +55,20 @@ let ui = wren::WebView::new(&profile, "app://ui/index.html", &options)
 | `dragsWindow` | Regions with CSS `app-region: drag` drag the host window like a native title bar (`app-region: no-drag` punches out interactive buttons) |
 | `dragAreaClicks` | Requires `dragsWindow`. Delivers clicks inside `app-region: drag` regions to the page and only starts a window drag once the pointer moves |
 | `transparent` | Makes unpainted page background transparent so whatever is behind the view in your window shows through |
-| `glass` | **Experimental.** Enables CSS `-wren-glass` / `-wren-glass-tint` Liquid Glass surfaces (see below) |
+| `wrenGlass` | **Experimental.** Enables CSS `-wren-glass` / `-wren-glass-tint` Liquid Glass surfaces on macOS (see below). Includes `wrenBackdropBlur` |
+| `wrenBackdropBlur` | Makes `backdrop-filter` blurs look right over a see-through page (see below) |
 | `wheelPhases` | Adds `wrenPhase` and `wrenMomentumPhase` to DOM `wheel` events for macOS trackpad gesture detection (see below) |
 | `trustedOrigins` | Extra origins (for example `["http://localhost:5173"]`) granted the same privileges as your custom schemes during local development. Keep empty in shipped builds. |
 
 ### Trust boundary
 
-Every privileged capability (`embedsViews`, `messages`, `anchors`, `dragsWindow`, `wheelPhases`) is active **only** while the web view is on one of your custom URL schemes (declared in `Startup.schemes`) or on an origin listed in `trustedOrigins`. If the web view ever navigates to an ordinary website, Wren Runtime automatically strips `wren`, `<wren-view>`, anchors, drag regions, and scroll phases. (`transparent` and `glass` remain visual properties of the view itself.)
+Every privileged capability (`embedsViews`, `messages`, `anchors`, `dragsWindow`, `wheelPhases`) is active **only** while the web view is on one of your custom URL schemes (declared in `Startup.schemes`) or on an origin listed in `trustedOrigins`. If the web view ever navigates to an ordinary website, Wren Runtime automatically strips `wren`, `<wren-view>`, anchors, drag regions, and scroll phases. (`transparent`, `wrenGlass`, and `wrenBackdropBlur` remain visual properties of the view itself.)
 
 ## Avoiding a blank flash on window open
 
 Watch `webView.changed` (or `.webView` in `AppDelegate.changed`) and wait until `state.drawn == true` before showing your new window, with `webView.view` already inserted and sized inside the window. `state` also tracks `loading`, `loadError`, `crash`, and `devtools`. Read `webView.url` and `webView.title` for the current URL and page title (updates emit `.webView` changes).
 
-To reload after a crash or file change, call `try webView.reload()` or `try webView.load(url)`. To move keyboard focus into the web view, call `try webView.focus()`. To inspect your HTML UI during development, call `try webView.openDevTools()` (opens an undocked `.devtools` Browser via `browserOpened`).
+To reload after a crash or file change, call `try webView.reload()` or `try webView.load(url)`. To move keyboard focus into the web view, call `try webView.focus()`; in a window that is not yet shown or active, focus moves once it becomes active. To inspect your HTML UI during development, call `try webView.openDevTools()` (opens an undocked `.devtools` Browser via `browserOpened`).
 
 ## Anchoring bubbles to HTML elements
 
@@ -99,9 +100,9 @@ Events with zero delta and `cancelable === false` signal finger touch-down (`"ma
 
 ## Liquid Glass (experimental)
 
-On macOS 26 and later, web views created with `glass: true` can paint translucent Apple Liquid Glass surfaces directly in CSS.
+On macOS 26 and later, web views created with `wrenGlass: true` (`wren_glass` in Rust) can paint translucent Apple Liquid Glass surfaces directly in CSS.
 
-1. Check `WebView.canDrawGlass` / `wren::WebView::can_draw_glass()` at startup before enabling `glass: true` (on macOS 25 and earlier, or Windows, it returns `false` and CSS falls back to your normal `background`).
+1. Check `WebView.canDrawGlass` / `wren::WebView::can_draw_glass()` at startup before enabling `wrenGlass` (on macOS 25 and earlier, or Windows, it returns `false` and CSS falls back to your normal `background`).
 2. Style elements with `-wren-glass` (`regular` or `clear`) and optional `-wren-glass-tint: <color>`.
 
 ```css
@@ -114,6 +115,17 @@ On macOS 26 and later, web views created with `glass: true` can paint translucen
 ```
 
 Liquid Glass is **experimental** and may change before v1.0. Note that during screen capture or when Reduce Transparency is enabled, macOS automatically falls back from live glass rendering.
+
+## Backdrop blurs
+
+CSS draws a `backdrop-filter` on top of the content it filters. If your page is see-through (for example, over Mica on Windows or a visual effect view on macOS), the blurred copy is see-through too, so the original content shows through it, still sharp.
+
+Create the web view with `wrenBackdropBlur: true` (`wren_backdrop_blur` in Rust) so that only the blurred copy shows. No CSS changes are needed:
+
+- **macOS:** Core Animation draws the blur. In a `transparent` web view, it also blurs the window content behind the view.
+- **Windows:** Chromium draws the blur from the page's own content. Whatever is behind the view, such as Mica, shows through but is not blurred.
+
+`wrenGlass` turns this on as well. Elements that are rotated or skewed, or that have their own `filter` or `mix-blend-mode`, keep the standard CSS behavior. Tabs always draw blurs as Chrome does.
 
 ## TypeScript types (`wren.d.ts`)
 

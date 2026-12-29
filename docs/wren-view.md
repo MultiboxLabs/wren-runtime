@@ -72,7 +72,7 @@ To fade an entire tab in or out, animate CSS `opacity` on the `<wren-view>` elem
 
 - Call `tab.focus()` from native code, or `element.focus()` from JavaScript, to move keyboard focus into the embedded tab.
 - A newly created `<wren-view>` attaches its tab asynchronously a moment after mounting. Watch `.tab` with `tabFields.contains(.inElement)` (reading `tab.state().inElement`) and call `tab.focus()` once `inElement` becomes `true`.
-- Call `webView.focus()` from native code when your HTML chrome needs keyboard focus back (for example after Command-L to focus your address bar). Do **not** call `webView.focus()` simply because the window became key; the window remembers whichever tab or input last had focus.
+- Call `webView.focus()` from native code when your HTML chrome needs keyboard focus back (for example after Command-L to focus your address bar). Do **not** call `webView.focus()` simply because the window became key; the window remembers whichever tab or input last had focus, including while it is minimized.
 
 ## Resizing cleanly (`waitForPage` and `whenDrawn`)
 
@@ -92,7 +92,7 @@ divider.addEventListener("lostpointercapture", () => {
 ```
 
 - **Animating a resize:** Never animate `width` or `height` on `<wren-view>` directly. Instead, size the `<wren-view>` to its final width inside a wrapper with `overflow: hidden` (or `clip-path`), wait for `await view.whenDrawn()`, and animate the wrapper's clip.
-- **Synchronizing covers:** `await view.whenDrawn()` resolves to `true` once the tab has drawn at the element's current laid-out size (or `false` if hidden, crashed, discarded, or timed out after 1 second). Use it to hide a snapshot overlay once a resize finishes. On a heavy page the GPU can lag, so the frame may reach the screen slightly after the promise resolves.
+- **Synchronizing covers:** `await view.whenDrawn()` resolves to `true` once the tab's frame at the element's current laid-out size is on screen (or `false` if hidden, crashed, discarded, or timed out after 1 second). Use it to hide a snapshot overlay once a resize finishes. It also works while the element is at `opacity: 0` or under an opaque cover, where it means the tab is ready to show.
 
 ## Reordering elements in React and other frameworks
 

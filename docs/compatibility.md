@@ -17,13 +17,33 @@ To upgrade:
 
 - **Core:** `Wren.h` and every header it includes except `WrenUnstableUI.h`. Minor releases do not remove or break symbols except as listed under [Breaking changes](#breaking-changes). Releases may add struct fields anywhere, so always initialize C structs by field name (designated initializers).
 - **Unstable UI:** `WrenUnstableUI.h`, `WREN_UNSTABLE_UI_VERSION`, Swift methods marked `"Unstable."`, and Rust `wren::unstable_ui`. Tracks Chrome's localized bubble copy (`Wren_Copy*UIText`) and Chrome-specific bubble layouts. Any release may change or remove symbols here. Not needed if you write your own copy or let Chromium draw popovers.
-- **Experimental:** Marked `"Experimental."` in headers and SDKs. Currently DRM (`Startup.drm`), Sign in with Apple's macOS sheet (`Startup.signInWithApple`), and Liquid Glass (Swift `WebView(glass:)` and Rust `WebViewOptions.glass`, `WebView.canDrawGlass` / `Wren_CanDrawGlass`, `-wren-glass`, `-wren-glass-tint`). No stability promise before v1.0; any release may change or remove them. Always provide a CSS `background` fallback when using Liquid Glass.
+- **Experimental:** Marked `"Experimental."` in headers and SDKs. Currently DRM (`Startup.drm`), Sign in with Apple's macOS sheet (`Startup.signInWithApple`), and Liquid Glass (Swift `WebView(wrenGlass:)` and Rust `WebViewOptions.wren_glass`, `WebView.canDrawGlass` / `Wren_CanDrawGlass`, `-wren-glass`, `-wren-glass-tint`). No stability promise before v1.0; any release may change or remove them. Always provide a CSS `background` fallback when using Liquid Glass.
 
 Each release pins one Chromium version (readable at runtime via `Wren_GetVersionInfo`). Upstream web-platform and extension changes come from that Chromium version.
 
 ## Breaking changes
 
 Releases not listed here introduced no Core breaking changes.
+
+### v0.9.1
+
+Build against `WREN_API_VERSION` 123.
+
+#### The web view option `glass` renamed to `wrenGlass`
+
+Renamed to go with the new `wrenBackdropBlur` option, which gives a web view the same `backdrop-filter` drawing without Liquid Glass. `wrenGlass` includes it, so renaming the option is enough to keep your current behavior.
+
+- **C:** `WrenWebViewOptions.glass` is now `WrenWebViewOptions.wren_glass`.
+- **Swift:** `WebView(glass:)` is now `WebView(wrenGlass:)`.
+- **Rust:** `WebViewOptions::glass` is now `WebViewOptions::wren_glass`.
+
+#### Windows: keyboard focus is restored for you
+
+When an app window becomes active, or is restored after it was minimized, Wren Runtime now gives keyboard focus back to the page, element, or `<wren-view>` tab that last had it, as it already did on macOS. Previously, keys could reach nothing after a minimize until the user clicked.
+
+- Remove code that saves the focused `HWND` and calls `SetFocus` on it in `WM_ACTIVATE`, `WM_SETFOCUS`, or `WM_SIZE`. Such code keeps working, but it is no longer needed.
+- Keep restoring your own native controls. If one of them had focus when the window was deactivated, Wren Runtime does not move focus to a page.
+- Call `webView.focus()` or `tab.focus()` once to choose what has focus first. You can call it before the window is shown: focus moves when the window becomes active.
 
 ### v0.9.0
 

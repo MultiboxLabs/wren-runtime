@@ -38,7 +38,7 @@ Create a new project directory and add `wren-app.json`. This manifest defines yo
   "name": "MyBrowser",
   "displayName": "My Browser",
   "bundleId": "com.example.mybrowser",
-  "wren": "0.9.0"
+  "wren": "0.9.1"
 }
 ```
 
@@ -652,11 +652,11 @@ This app uses Wren Runtime, linked at `.wren/runtime`. Before editing Wren Runti
 If you prefer not to use `wren install`, download and verify the archive directly. Each release has a package per target: `mac-arm64` and `windows-x64`. On macOS, use `curl` or `gh`, not a web browser, so macOS does not quarantine `bin/wren`:
 
 ```sh
-curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.9.0/wren-runtime-0.9.0-mac-arm64.zip
-curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.9.0/SHA256SUMS
+curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.9.1/wren-runtime-0.9.1-mac-arm64.zip
+curl -fLO https://github.com/MultiboxLabs/wren-runtime/releases/download/v0.9.1/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
-ditto -x -k wren-runtime-0.9.0-mac-arm64.zip ~/wren-runtimes
-mkdir -p .wren && ln -s ~/wren-runtimes/wren-runtime-0.9.0-mac-arm64 .wren/runtime
+ditto -x -k wren-runtime-0.9.1-mac-arm64.zip ~/wren-runtimes
+mkdir -p .wren && ln -s ~/wren-runtimes/wren-runtime-0.9.1-mac-arm64 .wren/runtime
 echo '*' > .wren/.gitignore
 ```
 

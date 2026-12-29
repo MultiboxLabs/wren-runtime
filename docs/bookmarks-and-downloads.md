@@ -126,6 +126,26 @@ Each `DownloadInfo` has the download (`id`), `fileName`, `path`, `url`, and its 
 - `warning` (`DownloadWarning`) and `failure` (`DownloadFailure`): Chrome's danger warning for a risky or suspicious file, and the reason a failed download stopped (full enums in `WrenDownloads.h`).
 - `actions` (`DownloadActions`): Bitmask of actions currently valid for this download (such as open, show in folder, pause, resume, cancel, retry, keep, or discard). Enable UI buttons only for actions present in this bitmask before calling `download.perform(_:)`.
 
+### Noticing moved or deleted files
+
+`fileRemoved` in `DownloadState` says that a finished download's file is gone, but Chromium does not watch the disk, so the value can be out of date. Call `profile.checkDownloadFiles()` when you show your downloads, and again when your window regains focus with them showing, since the user may have deleted a file in the meantime.
+
+**Swift**
+
+```swift
+try profile.checkDownloadFiles()
+```
+
+**Rust**
+
+```rust
+profile.check_download_files()?;
+```
+
+The call returns immediately and checks files in the background. Each download whose file is gone sends a `.download` change; its `fileRemoved` is then `true` and its `actions` no longer include open. If the history is still loading, the check runs once it has loaded. Chromium does not look again for a file it has found missing, so `fileRemoved` stays `true` until the app quits, even if the user puts the file back.
+
+### Clearing history
+
 To clear finished downloads from history (like Clear All on `chrome://downloads`), call `profile.clearDownloadHistory()`. Check `profile.downloadHistoryState()` to see whether history is loaded and whether policy allows deleting it.
 
 ### Toolbar download button

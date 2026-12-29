@@ -823,6 +823,8 @@ WREN_API void* Wren_GetTabView(WrenTabID tab);
 
 // Gives the tab's page keyboard focus within its view's window. It restores
 // focus to the element that had it, as Chrome does when switching tabs.
+// If the window is not key, not yet shown, or minimised, the page has the
+// keyboard once the window is key, as with Wren_FocusWebView.
 //
 // A page that wants the address field to have focus instead, such as the New
 // Tab page, gets on_focus_location_bar. The call does not make the window key.

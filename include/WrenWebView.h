@@ -95,8 +95,13 @@ typedef struct WrenWebViewOptions {
   // moves moves the window. Needs drags_window. See "Dragging the window".
   bool drag_area_clicks;
   // Experimental. If true, the view's pages may draw elements as Liquid Glass,
-  // with the CSS property -wren-glass. See "Liquid Glass".
-  bool glass;
+  // with the CSS property -wren-glass. It includes wren_backdrop_blur. See
+  // "Liquid Glass".
+  bool wren_glass;
+  // If true, a backdrop-filter in the view's pages hides what is under it where
+  // the page is see-through too, and on the Mac blurs the window behind the
+  // page as well. See "Backdrop blurs".
+  bool wren_backdrop_blur;
   // If true, the view's own pages read a trackpad scroll's phases, and hear
   // its fingers land and lift and its glide end. See "Scroll phases".
   bool wheel_phases;
@@ -217,9 +222,14 @@ WREN_API WrenResult Wren_ReloadWebView(WrenWebView* view);
 // no element of the page has focus. Otherwise the element that last had
 // focus gets it back. It does not make the window key.
 //
+// WREN_OK means the page has the keyboard in its window. If the window is not
+// key, not yet shown, or minimised, the page has it once the window is key.
+//
 // Don't call it only because the window became key: a tab that had the
-// keyboard would lose it. On the Mac a window keeps what has its keyboard
-// while another window is key.
+// keyboard would lose it. A window that becomes key, or is restored after it
+// was minimised, gives the keyboard back to the page, element or tab that
+// last had it or asked for it. A control of the app's that has the keyboard
+// keeps it.
 WREN_API WrenResult Wren_FocusWebView(WrenWebView* view);
 
 // Opens DevTools for the view's page, of either kind. If DevTools is already
@@ -331,10 +341,10 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 //   view's frame shows the page's last frame until then, so a size that
 //   changes on every frame doesn't wait at each.
 // - The element's whenDrawn() resolves true once its page has drawn at the
-//   element's size, as laid out when it is called. A frame that is slow for
-//   the GPU to draw may reach the screen a little later. It resolves false
-//   for an element that shows nothing, a hidden, discarded or crashed page,
-//   or no such frame within 1 s.
+//   element's size, as laid out when it is called, and that frame is on
+//   screen. An element at opacity 0 or under a cover counts too: its page is
+//   ready to show. It resolves false for an element that shows nothing, a
+//   hidden, discarded or crashed page, or no such frame within 1 s.
 // - With the element's transparent set, its page is see-through wherever it
 //   paints nothing: the web view's own page shows there, as the window does
 //   behind a view made with `transparent`. What the page paints still covers,
@@ -480,14 +490,14 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 
 // --- Liquid Glass -----------------------------------------------------------
 //
-// Experimental. Liquid Glass is the `glass` option, Wren_CanDrawGlass and the
-// CSS properties -wren-glass and -wren-glass-tint. Any release may change or
-// remove them, a minor release included. The release's breaking changes say
+// Experimental. Liquid Glass is the `wren_glass` option, Wren_CanDrawGlass and
+// the CSS properties -wren-glass and -wren-glass-tint. Any release may change
+// or remove them, a minor release included. The release's breaking changes say
 // how to move.
 //
-// The pages of a view made with `glass` may draw an element as Liquid Glass,
-// the material of macOS 26's controls, which shows what lies behind it, blurred
-// and bent:
+// The pages of a view made with `wren_glass` may draw an element as Liquid
+// Glass, the material of macOS 26's controls, which shows what lies behind it,
+// blurred and bent:
 //
 //   .toolbar { -wren-glass: regular; border-radius: 18px; }
 //
@@ -519,38 +529,59 @@ WREN_API WrenResult Wren_CloseWebViewDevTools(WrenWebView* view);
 // Core Animation layers. It does that for the whole window while the view's
 // page has too many layers to give each one its own, or a backdrop-filter that
 // Core Animation cannot draw: one with url() or drop-shadow(), or on an element
-// with a mask, a clip-path or a filter. A backdrop-filter of blur() and colour
-// filters on any other element draws with Core Animation, beside the glass,
-// and sees glass beneath it. It fills the element's border-shape, so a popover
-// and its arrow can blur as one: make the box large enough to hold the arrow,
-// as a background paints only within it. It blurs what is behind it in the
-// window, so in a transparent page it blurs the window behind the view too, as
-// glass does. A tab or side panel the page shows draws apart from it, so a
+// with a mask, a clip-path or a filter. Any other draws with Core Animation,
+// beside the glass, and sees glass beneath it ("Backdrop blurs"): `wren_glass`
+// includes `wren_backdrop_blur`, as one blur drawn otherwise would turn off the
+// window's glass. A tab or side panel the page shows draws apart from it, so a
 // website there never stops the page's glass.
 //
 // Every page in the view may use glass, in every frame and of any origin: it
 // changes only how the page's own pixels draw. The properties do not exist in
-// a view made without `glass`, or in a tab, so a website cannot tell Wren from
-// Chrome by them there. Only the Mac draws glass.
+// a view made without `wren_glass`, or in a tab, so a website cannot tell Wren
+// from Chrome by them there. Only the Mac draws glass.
 
 // Experimental. Whether this Mac can draw glass. It is true on macOS 26 or
 // later where Wren could copy glass from AppKit as Chromium started. Where it
-// is false, a view made with `glass` still has the properties, and its pages
-// draw the fallback, so decide by it whether to make views with `glass`.
+// is false, a view made with `wren_glass` still has the properties, and its
+// pages draw the fallback, so decide by it whether to make views with
+// `wren_glass`.
 //
 // The answer is the device's, and does not change while the app runs, so no
 // change reports it. It leaves out what stops glass for a time, such as a
 // screen capture. A Mac without GPU compositing draws no glass either. Call it
 // on the main thread, after on_ready.
 //
-// A view made without `glass` draws its pages' backdrop-filters as Chrome
-// does, from the page's own pixels. One made with `glass` draws a blur and
-// colour filters with Core Animation where the call is false too, so in a
-// transparent page the blur still shows the window behind the view.
-//
-// Windows draws no glass, so there it is false, and the pages of a view made
-// with `glass` draw the fallback.
+// Windows draws no glass, so there it is false.
 WREN_API bool Wren_CanDrawGlass(void);
+
+// --- Backdrop blurs ---------------------------------------------------------
+//
+// CSS draws a backdrop-filter over what it filters. Where the page is
+// see-through, as over Mica or a visual effect view, the filtered copy is
+// see-through too, and the original shows through it, still sharp.
+//
+// In a view made with `wren_backdrop_blur`, or with `wren_glass`, which
+// includes it, only the filtered copy shows:
+//
+// - On the Mac, Core Animation draws a backdrop-filter of any of blur(),
+//   brightness(), contrast(), grayscale(), hue-rotate(), invert(), opacity(),
+//   saturate() and sepia(), in any order, clipping colors after each as CSS
+//   does. It filters everything behind the element in the window, so in a
+//   `transparent` page the window behind the view too.
+// - On Windows, Chromium draws it from the page's own pixels, without the
+//   original beneath it. What is behind the view, such as Mica, shows through
+//   as it is.
+//
+// The filter fills the element's border-shape, so a popover and its arrow can
+// blur as one: make the box large enough to hold the arrow, as a background
+// paints only within it.
+//
+// A frame the Mac draws without Core Animation layers ("Liquid Glass" says
+// when), as in a screen capture, draws as on Windows. There and on Windows, a
+// backdrop-filter still draws as CSS says on an element with a filter or
+// mix-blend-mode of its own, or that is rotated or skewed. Views made with
+// neither option, and tabs, draw every backdrop-filter as Chrome does. The
+// option applies to every page in the view, in every frame and of any origin.
 
 // --- Scroll phases ----------------------------------------------------------
 //

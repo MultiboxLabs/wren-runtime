@@ -119,8 +119,11 @@ typedef struct WrenDownloadState {
   // True if the file opens when the download is done. See
   // WREN_DOWNLOAD_ACTION_OPEN_WHEN_DONE.
   bool open_when_done;
-  // True if the download is done but its file has since been moved or
-  // deleted.
+  // True if the download is done and Chromium has found its file moved or
+  // deleted. Chromium does not watch the file: it looks when the download is
+  // opened or shown in the Finder, when chrome://downloads opens or closes,
+  // and on Wren_CheckDownloadFiles. Once true it stays true until the app
+  // quits, even if the file is put back.
   bool file_removed;
   // Bits of WrenDownloadActions.
   uint32_t actions;
@@ -236,6 +239,19 @@ Wren_GetDownloadHistoryState(WrenProfile* profile,
 // list, and WREN_CHANGE_DOWNLOAD each download's progress or state.
 WREN_API WrenResult Wren_CopyDownloadHistory(WrenProfile* profile,
                                              WrenDownloadList** downloads);
+
+// Checks whether the files of the Profile's finished downloads are still
+// there, as chrome://downloads does when it opens. An off-the-record Profile's
+// check includes its original's downloads. Call it when the app shows its
+// downloads, and when the user comes back to them from another app.
+//
+// Returns at once: the files are checked in the background, and those of a
+// history still loading once it has loaded. WREN_CHANGE_DOWNLOAD reports each
+// download whose file_removed becomes true. Nothing reports a check that finds
+// every file in place.
+//
+// Returns WREN_ERROR_CLOSED once the Profile has closed.
+WREN_API WrenResult Wren_CheckDownloadFiles(WrenProfile* profile);
 
 // As Clear All on chrome://downloads, with no Undo: removes every download
 // of the history but those in progress or paused. One with a warning

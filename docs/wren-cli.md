@@ -34,7 +34,7 @@ The installer downloads the latest release's `wren` for this machine (Apple sili
 
 | Environment variable | Effect |
 | --- | --- |
-| `WREN_VERSION` | Install a specific release version (for example 0.9.0) instead of the latest |
+| `WREN_VERSION` | Install a specific release version (for example 0.9.1) instead of the latest |
 | `WREN_INSTALL_DIR` | Install into a custom directory instead of the default |
 | `WREN_RELEASES_URL` | Download releases from a custom mirror URL instead of GitHub |
 
@@ -73,7 +73,7 @@ The Windows package holds instead:
 
 Run `wren install` in your project directory beside `wren-app.json`:
 
-1. Reads the `"wren"` version from `wren-app.json` (for example `"0.9.0"`).
+1. Reads the `"wren"` version from `wren-app.json` (for example `"0.9.1"`).
 2. Downloads this machine's package of that release and verifies it against `SHA256SUMS`, if it is not cached locally yet.
 3. Extracts it into `~/.wren/runtimes/<version>/<target>` (or `$WREN_RUNTIMES/<version>/<target>` if set, useful for CI caches; `%USERPROFILE%\.wren\runtimes` on Windows).
 4. Links `.wren/runtime` in your project to that package (a symlink on macOS, a junction on Windows, which needs no Developer Mode) and ensures `.wren` is gitignored.
@@ -159,7 +159,7 @@ Relative paths in `wren-app.json` resolve from the manifest's directory:
   "infoPlist": {
     "SUFeedURL": "https://example.com/appcast.xml"
   },
-  "wren": "0.9.0"
+  "wren": "0.9.1"
 }
 ```
 
